@@ -321,7 +321,17 @@ data class EntryDefaults(
     val sortByUsage: Boolean = false,
     /** Arten, bei denen neue Stationen standardmäßig gemeinsam erfasst werden (mit den Reise-Teilnehmern). */
     val sharedStayTypeIds: Set<String> = setOf(Defaults.StayTypeIds.FREE),
+    /** Genauer Beginn der lückenlosen Erfassung (z. B. 1.9.2014); `null` = 1. Jänner von [documentedSinceYear]. */
+    val documentedSinceDate: java.time.LocalDate? = null,
 ) {
+    /** Erster lückenlos erfasster Tag. */
+    val documentedSince: java.time.LocalDate
+        get() = documentedSinceDate?.takeIf { it.year == documentedSinceYear } ?: java.time.LocalDate.of(documentedSinceYear, 1, 1)
+
+    /** Teiljahr-Kennzeichen, z. B. „ab 1.9.“ für das Startjahr, sonst `null`. */
+    fun partialYearStart(year: Int): java.time.LocalDate? =
+        documentedSince.takeIf { it.year == year && it.dayOfYear > 1 }
+
     /** Teilnehmer einer neuen Station dieser Art außerhalb einer Reise. */
     fun participantsFor(typeId: String?, fallback: Set<PersonId> = dailyParticipants): Set<PersonId> =
         if (typeId != null && typeId in sharedStayTypeIds) tripParticipants else fallback

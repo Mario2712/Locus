@@ -77,7 +77,7 @@ class ProfileViewModel @Inject constructor(
                     daysToBirthday = ChronoUnit.DAYS.between(today, next),
                     countries = countries.size,
                     milestones = BirthdayStats.milestones(
-                        birth, countries, today, undatedVisitedBefore = LocalDate.of(editor.defaults.documentedSinceYear, 1, 1),
+                        birth, countries, today, undatedVisitedBefore = editor.defaults.documentedSince,
                     ),
                     birthdays = BirthdayStats.birthdayPlaces(
                         birth, person.id, resolved, allVisits, editor.placesById, editor.rank, today,
@@ -88,8 +88,8 @@ class ProfileViewModel @Inject constructor(
         ProfileUiState(profiles, editor, today)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), ProfileUiState())
 
-    fun setDocumentedSince(year: Int) = viewModelScope.launch {
-        settings.setEntryDefaults(state.value.editor.defaults.copy(documentedSinceYear = year))
+    fun setDocumentedSince(date: LocalDate) = viewModelScope.launch {
+        settings.setEntryDefaults(state.value.editor.defaults.copy(documentedSinceYear = date.year, documentedSinceDate = date))
     }
 
     fun setBirthDate(person: Person, date: LocalDate?) = viewModelScope.launch {

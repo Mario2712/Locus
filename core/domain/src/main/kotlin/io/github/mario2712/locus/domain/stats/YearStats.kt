@@ -29,7 +29,13 @@ data class MonthWork(
     /** Tage mit Büro und Homeoffice. */
     val hybridDays: Int,
     val businessTripDays: Int,
-)
+    /** Tage mit Urlaub bzw. Krankenstand (Kalendertage, an denen die Art vorkommt). */
+    val vacationDays: Int = 0,
+    val sickDays: Int = 0,
+) {
+    /** Tage mit Arbeit (Homeoffice, Büro oder Dienstreise). */
+    val workDays: Int get() = homeofficeOnly + officeDays + businessTripDays
+}
 
 /** Statistik einer Person für einen Zeitraum (Jahr, Monat, letzte 30 Tage, frei gewählt). */
 data class YearStatsData(
@@ -134,6 +140,8 @@ object YearStats {
                 officeDays = days.count { it.contains(StayTypeIds.OFFICE) },
                 hybridDays = days.count { it.contains(StayTypeIds.OFFICE) && it.contains(StayTypeIds.HOMEOFFICE) },
                 businessTripDays = days.count { it.contains(StayTypeIds.BUSINESS_TRIP) },
+                vacationDays = days.count { it.contains(StayTypeIds.VACATION) },
+                sickDays = days.count { it.contains(StayTypeIds.SICK) },
             )
         }
 

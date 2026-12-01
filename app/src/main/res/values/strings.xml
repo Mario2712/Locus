@@ -317,6 +317,21 @@
     <string name="stats_avg_month">Ø Monat</string>
     <string name="stats_typical_month">Typischer Monat</string>
     <string name="stats_typical_month_hint">Durchschnittliche Tage je Kalendermonat über alle Jahre mit Arbeitstagen.</string>
+    <string name="stats_work_year_overview">Jahresübersicht Arbeit</string>
+    <string name="stats_work_year_hint">Tage je Jahr: HO = nur Homeoffice, Büro inkl. Hybrid-Tage, DR = Dienstreise, Σ = Arbeitstage gesamt. Urlaub und Krank zählen alle Kalendertage.</string>
+    <string name="stats_business_short">DR</string>
+    <string name="stats_vacation_short">Urlaub</string>
+    <string name="stats_sick_short">Krank</string>
+    <string name="stats_work_total_short">Σ</string>
+    <string name="stats_partial_year">* Teiljahr: erfasst ab %1$s</string>
+    <string name="stats_ho_none">%1$s: kein Homeoffice</string>
+    <string name="stats_ho_quarters">Homeoffice-Anteil im Verlauf</string>
+    <string name="stats_ho_quarters_hint">Je Quartal, Linie = 50 %. Jahreszahl unter dem ersten Quartal.</string>
+    <string name="stats_commute">Arbeitsweg</string>
+    <string name="stats_office_days">Bürotage</string>
+    <string name="stats_commute_km">km</string>
+    <string name="stats_commute_transport">Verkehrsmittel</string>
+    <string name="stats_commute_hint">Kilometer an Bürotagen (Luftlinie zwischen den Stationen, inkl. Heimweg); Verkehrsmittel auf dem Weg zum Büro.</string>
     <string name="stats_ho_share">Homeoffice-Anteil je Jahr</string>
     <string name="stats_ho_share_hint">Reine Homeoffice-Tage in Prozent aller Arbeitstage (Homeoffice, Büro, Dienstreise).</string>
     <string name="stats_record_absence">Längste Abwesenheit</string>
@@ -440,7 +455,7 @@
     <string name="profile_birthdays_abroad">Geburtstage im Ausland: %1$d</string>
     <string name="profile_birthday_entry">%1$d · %2$d Jahre · %3$s</string>
     <string name="profile_documented_since_title">Lückenlos erfasst seit</string>
-    <string name="profile_documented_since_hint">Länder ohne Datum gelten als vor %1$d besucht – sie zählen bei allen Geburtstags-Meilensteinen ab dem 1.1. dieses Jahres.</string>
+    <string name="profile_documented_since_hint">Ab %1$s ist alles lückenlos eingetragen. Länder ohne Datum gelten als davor besucht; Durchschnitte, Lückenfinder und Teiljahre richten sich nach diesem Datum.</string>
     <string name="profile_privacy">Geburtsdaten bleiben lokal auf deinem Gerät und sind nicht Teil des Codes auf GitHub.</string>
 
     <!-- Ortssuche -->
@@ -481,6 +496,13 @@
     <string name="place_link_osm">Mit OSM verknüpfen</string>
     <string name="place_make_homebase">Als Homebase festlegen</string>
     <string name="place_record">Orts-Akte</string>
+    <string name="gaps_title">Lückenfinder</string>
+    <string name="gaps_none">Keine Lücken – seit %1$s ist jeder Tag eingetragen. 🎉</string>
+    <plurals name="gaps_summary">
+        <item quantity="one">%1$d Tag ohne Eintrag seit %2$s</item>
+        <item quantity="other">%1$d Tage ohne Eintrag seit %2$s</item>
+    </plurals>
+    <string name="gaps_hint">Alle Kalendertage seit Erfassungsbeginn (Profil → „Lückenlos erfasst seit“), an denen weder eine Station noch ein Besuch eingetragen ist. Tage einer laufenden Unterkunft zählen als eingetragen. Antippen öffnet den (ersten) Tag.</string>
     <string name="fill_mode_station">Einzelne Station</string>
     <string name="fill_mode_template">Vorlage</string>
     <string name="year_grid_title">Jahr wählen</string>

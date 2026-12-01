@@ -77,6 +77,7 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.text.drawText
 import javax.inject.Inject
 
 /** Gewählter Zeitraum der Statistik. */
@@ -533,13 +534,37 @@ private fun WorkTab(stats: YearStatsData, editor: EditorData) {
     // Über mehr als ein Jahr: je Jahr zusammengefasst; über eine Jahresgrenze: Monat mit Jahr („Nov. 25“).
     val years = workMonths.map { it.month.year }.distinct()
     val byYear = workMonths.size > 13 || years.size > 2
+    val defaults = editor.defaults
+    val since = java.time.YearMonth.from(defaults.documentedSince)
+    fun yearLabel(year: Int) = if (defaults.partialYearStart(year) != null) "$year*" else year.toString()
+    val partialNote = defaults.partialYearStart(defaults.documentedSince.year)?.let { stringResource(R.string.stats_partial_year, Format.fullDate(it)) }
+    if (byYear) {
+        // Jahresübersicht: Arbeit, Urlaub und Krankenstand je Jahr
+        SectionCard(stringResource(R.string.stats_work_year_overview)) {
+            WorkCells(listOf(stringResource(R.string.stats_year), stringResource(R.string.stats_ho_only), stringResource(R.string.stats_office),
+                stringResource(R.string.stats_business_short), stringResource(R.string.stats_vacation_short), stringResource(R.string.stats_sick_short),
+                stringResource(R.string.stats_work_total_short)), header = true)
+            stats.work.filter { !it.month.isBefore(since) }.groupBy { it.month.year }.toSortedMap(compareByDescending { it }).forEach { (year, list) ->
+                if (list.sumOf { it.workDays + it.vacationDays + it.sickDays } == 0) return@forEach
+                WorkCells(listOf(yearLabel(year), list.sumOf { it.homeofficeOnly }.toString(), list.sumOf { it.officeDays }.toString(),
+                    list.sumOf { it.businessTripDays }.toString(), list.sumOf { it.vacationDays }.toString(), list.sumOf { it.sickDays }.toString(),
+                    list.sumOf { it.workDays }.toString()))
+            }
+            val all = stats.work.filter { !it.month.isBefore(since) }
+            WorkCells(listOf(stringResource(R.string.stats_total), all.sumOf { it.homeofficeOnly }.toString(), all.sumOf { it.officeDays }.toString(),
+                all.sumOf { it.businessTripDays }.toString(), all.sumOf { it.vacationDays }.toString(), all.sumOf { it.sickDays }.toString(),
+                all.sumOf { it.workDays }.toString()), header = true)
+            Text(stringResource(R.string.stats_work_year_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            partialNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
     SectionCard(stringResource(if (byYear) R.string.stats_work_by_year else R.string.stats_work)) {
         WorkRow(stringResource(if (byYear) R.string.stats_year else R.string.stats_month), stringResource(R.string.stats_ho_only),
             stringResource(R.string.stats_office), stringResource(R.string.stats_hybrid), stringResource(R.string.stats_business), header = true)
         if (byYear) {
             workMonths.groupBy { it.month.year }.toSortedMap(compareByDescending { it }).forEach { (year, list) ->
                 WorkRow(
-                    year.toString(), list.sumOf { it.homeofficeOnly }.toString(), list.sumOf { it.officeDays }.toString(),
+                    yearLabel(year), list.sumOf { it.homeofficeOnly }.toString(), list.sumOf { it.officeDays }.toString(),
                     list.sumOf { it.hybridDays }.toString(), list.sumOf { it.businessTripDays }.toString(),
                 )
             }
@@ -557,13 +582,14 @@ private fun WorkTab(stats: YearStatsData, editor: EditorData) {
             stats.work.sumOf { it.homeofficeOnly }.toString(), stats.work.sumOf { it.officeDays }.toString(),
             stats.work.sumOf { it.hybridDays }.toString(), stats.work.sumOf { it.businessTripDays }.toString(), header = true,
         )
-        fun avg(f: (io.github.mario2712.locus.domain.stats.MonthWork) -> Int) = String.format(Locale.GERMAN, "%.1f", workMonths.map(f).average())
+        val avgMonths = workMonths.filter { !it.month.isBefore(since) }.ifEmpty { workMonths }
+        fun avg(f: (io.github.mario2712.locus.domain.stats.MonthWork) -> Int) = String.format(Locale.GERMAN, "%.1f", avgMonths.map(f).average())
         WorkRow(stringResource(R.string.stats_avg_month), avg { it.homeofficeOnly }, avg { it.officeDays }, avg { it.hybridDays }, avg { it.businessTripDays })
         Text(stringResource(R.string.stats_work_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (byYear) {
         val lt = io.github.mario2712.locus.domain.stats.LongTermStats
-        val typical = lt.typicalMonths(stats.work)
+        val typical = lt.typicalMonths(stats.work, since)
         if (typical.isNotEmpty()) {
             SectionCard(stringResource(R.string.stats_typical_month)) {
                 WorkRow(stringResource(R.string.stats_month), stringResource(R.string.stats_ho_only), stringResource(R.string.stats_office),
@@ -575,14 +601,44 @@ private fun WorkTab(stats: YearStatsData, editor: EditorData) {
                 Text(stringResource(R.string.stats_typical_month_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        val share = lt.homeofficeShareByYear(stats.work).filter { (y, _) -> workMonths.any { it.month.year == y } }
+        val share = lt.homeofficeShareByYear(stats.work, since).filter { (y, _) -> workMonths.any { it.month.year == y } }
         if (share.isNotEmpty()) {
             SectionCard(stringResource(R.string.stats_ho_share)) {
-                share.entries.sortedByDescending { it.key }.forEach { (year, value) ->
-                    BarRow(year.toString(), (value * 100).roundToInt(), 100f, 0xFF2A78D6)
+                // Jahre ohne Homeoffice am Anfang zusammenfassen (z. B. „2014–2019: kein Homeoffice“)
+                val asc = share.entries.sortedBy { it.key }
+                val leadingZero = asc.takeWhile { (it.value * 100).roundToInt() == 0 }.map { it.key }
+                asc.drop(leadingZero.size).reversed().forEach { (year, value) ->
+                    BarRow(yearLabel(year), (value * 100).roundToInt(), 100f, 0xFF2A78D6)
+                }
+                if (leadingZero.isNotEmpty()) {
+                    val range = if (leadingZero.size == 1) yearLabel(leadingZero.first()) else "${yearLabel(leadingZero.first())}–${leadingZero.last()}"
+                    Text(stringResource(R.string.stats_ho_none, range), style = MaterialTheme.typography.bodySmall)
                 }
                 Text(stringResource(R.string.stats_ho_share_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                partialNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+        }
+        val quarters = lt.homeofficeShareByQuarter(stats.work, since)
+        if (quarters.size >= 4) {
+            SectionCard(stringResource(R.string.stats_ho_quarters)) {
+                QuarterChart(quarters)
+                Text(stringResource(R.string.stats_ho_quarters_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    // Arbeitsweg je Jahr
+    val commute = stats.details.commuteByYear.filterKeys { it >= since.year }
+    if (commute.isNotEmpty()) {
+        SectionCard(stringResource(R.string.stats_commute)) {
+            CommuteRow(stringResource(R.string.stats_year), stringResource(R.string.stats_office_days), stringResource(R.string.stats_commute_km),
+                stringResource(R.string.stats_commute_transport), header = true)
+            commute.toSortedMap(compareByDescending { it }).forEach { (year, c) ->
+                CommuteRow(
+                    yearLabel(year), c.officeDays.toString(), formatKm(c.km),
+                    c.transport.entries.sortedByDescending { it.value }.take(3).joinToString(" ") { "${it.key.emoji}${it.value}" },
+                )
+            }
+            Text(stringResource(R.string.stats_commute_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     val weekday = stats.details.workByWeekday
@@ -840,6 +896,52 @@ private fun BarRow(label: String, value: Int, max: Float, colorArgb: Long) {
             )
         }
         Text(value.toString(), Modifier.width(36.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Tabellenzeile mit beliebig vielen Spalten (erste Spalte etwas breiter). */
+@Composable
+private fun WorkCells(cells: List<String>, header: Boolean = false) {
+    val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall
+    Row(Modifier.fillMaxWidth()) {
+        cells.forEachIndexed { i, c -> Text(c, Modifier.weight(if (i == 0) 1.15f else 1f), style = style, maxLines = 1) }
+    }
+}
+
+@Composable
+private fun CommuteRow(year: String, days: String, km: String, transport: String, header: Boolean = false) {
+    val style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall
+    Row(Modifier.fillMaxWidth()) {
+        Text(year, Modifier.weight(0.9f), style = style)
+        Text(days, Modifier.weight(0.9f), style = style)
+        Text(km, Modifier.weight(1.1f), style = style)
+        Text(transport, Modifier.weight(1.6f), style = style)
+    }
+}
+
+/** Homeoffice-Anteil je Quartal als Säulen; Jahreszahlen unter dem ersten Quartal jedes Jahres. */
+@Composable
+private fun QuarterChart(quarters: List<Pair<Pair<Int, Int>, Double>>) {
+    val bar = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+        val labelH = 16.dp.toPx()
+        val chartH = size.height - labelH
+        val slot = size.width / quarters.size
+        // Hilfslinie 50 %
+        drawLine(grid, androidx.compose.ui.geometry.Offset(0f, chartH / 2), androidx.compose.ui.geometry.Offset(size.width, chartH / 2), strokeWidth = 1f)
+        var lastLabelX = -1000f
+        quarters.forEachIndexed { i, (key, share) ->
+            val h = (chartH * share).toFloat().coerceAtLeast(1f)
+            drawRect(bar, topLeft = androidx.compose.ui.geometry.Offset(i * slot + slot * 0.15f, chartH - h), size = androidx.compose.ui.geometry.Size(slot * 0.7f, h))
+            val x = i * slot
+            if ((key.second == 1 || i == 0) && x - lastLabelX > 36.dp.toPx()) {
+                drawText(measurer, "'" + (key.first % 100).toString().padStart(2, '0'), androidx.compose.ui.geometry.Offset(x, chartH + 2.dp.toPx()), style = labelStyle)
+                lastLabelX = x
+            }
+        }
     }
 }
 

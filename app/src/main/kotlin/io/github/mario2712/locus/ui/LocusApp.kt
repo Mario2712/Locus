@@ -157,7 +157,11 @@ fun LocusApp() {
                         onOpenStats = { navController.navigate(StatsRoute) },
                         onOpenData = { navController.navigate(DataRoute) },
                         onOpenAbout = { navController.navigate(io.github.mario2712.locus.ui.navigation.AboutRoute) },
+                        onOpenGaps = { navController.navigate(io.github.mario2712.locus.ui.navigation.GapsRoute) },
                     )
+                }
+                composable<io.github.mario2712.locus.ui.navigation.GapsRoute> {
+                    io.github.mario2712.locus.ui.data.GapsScreen(onBack = { navController.popBackStack() }, onOpenDay = openDay)
                 }
                 composable<io.github.mario2712.locus.ui.navigation.AboutRoute> {
                     io.github.mario2712.locus.ui.more.AboutScreen(onBack = { navController.popBackStack() })

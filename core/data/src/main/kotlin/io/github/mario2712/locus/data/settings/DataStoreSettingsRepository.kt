@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import io.github.mario2712.locus.domain.model.BackupSettings
@@ -53,6 +54,7 @@ class DataStoreSettingsRepository @Inject constructor(
                 documentedSinceYear = prefs[DOCUMENTED_SINCE] ?: defaults.documentedSinceYear,
                 sortByUsage = prefs[SORT_BY_USAGE] ?: defaults.sortByUsage,
                 sharedStayTypeIds = prefs[SHARED_STAY_TYPES] ?: defaults.sharedStayTypeIds,
+                documentedSinceDate = prefs[DOCUMENTED_SINCE_DATE]?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() },
             )
         }
         .distinctUntilChanged()
@@ -65,6 +67,7 @@ class DataStoreSettingsRepository @Inject constructor(
             prefs[DOCUMENTED_SINCE] = defaults.documentedSinceYear
             prefs[SORT_BY_USAGE] = defaults.sortByUsage
             prefs[SHARED_STAY_TYPES] = defaults.sharedStayTypeIds
+            defaults.documentedSinceDate?.let { prefs[DOCUMENTED_SINCE_DATE] = it.toString() } ?: prefs.remove(DOCUMENTED_SINCE_DATE)
         }
     }
 
@@ -95,6 +98,7 @@ class DataStoreSettingsRepository @Inject constructor(
         val DOCUMENTED_SINCE = intPreferencesKey("documented_since_year")
         val SORT_BY_USAGE = booleanPreferencesKey("sort_by_usage")
         val SHARED_STAY_TYPES = stringSetPreferencesKey("shared_stay_types")
+        val DOCUMENTED_SINCE_DATE = stringPreferencesKey("documented_since_date")
         val MIGRATIONS_DONE = stringSetPreferencesKey("migrations_done")
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_MINUTES = intPreferencesKey("reminder_minutes")

@@ -78,10 +78,15 @@ data class DetailStats(
     val records: Records = Records(),
     /** Arbeitsarten je Wochentag (Tage, an denen die Art vorkommt). */
     val workByWeekday: Map<DayOfWeek, Map<String, Int>> = emptyMap(),
+    /** Arbeitsweg je Jahr: Bürotage, Kilometer an Bürotagen (Luftlinie), Verkehrsmittel zum Büro. */
+    val commuteByYear: Map<Int, Commute> = emptyMap(),
 ) {
     val flights: Int get() = transportLegs[TransportMode.PLANE] ?: 0
     val totalKm: Double get() = kmByTransport.values.sum()
 }
+
+/** Arbeitsweg eines Jahres. */
+data class Commute(val officeDays: Int, val km: Double, val transport: Map<TransportMode, Int>)
 
 object DetailStatsCalculator {
 
@@ -279,6 +284,17 @@ object DetailStatsCalculator {
         val longestStay = own.filter { it.overnight && it.startDate in from..to && !homebases.isHome(it.placeId, it.startDate) }
             .maxByOrNull { java.time.temporal.ChronoUnit.DAYS.between(it.startDate, it.endDate) }
 
+        // Arbeitsweg je Jahr (Bürotage)
+        val officeDates = summaries.filter { (date, day) -> date in from..to && day.typeIds.contains(StayTypeIds.OFFICE) }.keys
+        val officeStays = own.filter { it.typeId == StayTypeIds.OFFICE && it.startDate in officeDates }
+        val commute = officeDates.groupBy { it.year }.mapValues { (year, dates) ->
+            Commute(
+                officeDays = dates.size,
+                km = dates.sumOf { dayKm[it] ?: 0.0 },
+                transport = officeStays.filter { it.startDate.year == year }.flatMap { it.transport }.groupingBy { it }.eachCount(),
+            )
+        }
+
         // Arbeit je Wochentag
         val weekday = mutableMapOf<DayOfWeek, MutableMap<String, Int>>()
         summaries.filterKeys { it in from..to }.forEach { (date, day) ->
@@ -327,6 +343,7 @@ object DetailStatsCalculator {
                 longestStayNights = longestStay?.let { java.time.temporal.ChronoUnit.DAYS.between(it.startDate, it.endDate).toInt() } ?: 0,
             ),
             workByWeekday = weekday,
+            commuteByYear = commute,
         )
     }
 }

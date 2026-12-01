@@ -46,6 +46,8 @@ data class SettingsDto(
     val autoBackup: Boolean = true,
     /** Arten „standardmäßig gemeinsam“; `null` in älteren Sicherungen = unverändert lassen. */
     val sharedStayTypeIds: List<String>? = null,
+    /** Genauer Erfassungsbeginn (ISO-Datum); `null` in älteren Sicherungen. */
+    val documentedSinceDate: String? = null,
 )
 
 @Serializable

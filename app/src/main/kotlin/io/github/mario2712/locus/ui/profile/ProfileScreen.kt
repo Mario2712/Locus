@@ -63,14 +63,16 @@ fun ProfileScreen(onBack: () -> Unit, viewModel: ProfileViewModel = hiltViewMode
                 PersonCard(profile, state, onEditBirthDate = { editPerson = profile.person })
             }
             SectionCard(stringResource(R.string.profile_documented_since_title)) {
-                val year = state.editor.defaults.documentedSinceYear
-                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    androidx.compose.material3.TextButton(onClick = { viewModel.setDocumentedSince(year - 1) }) { Text("‹") }
-                    Text(year.toString(), style = MaterialTheme.typography.titleLarge)
-                    androidx.compose.material3.TextButton(onClick = { viewModel.setDocumentedSince(year + 1) }) { Text("›") }
+                val since = state.editor.defaults.documentedSince
+                var pickSince by remember { mutableStateOf(false) }
+                androidx.compose.material3.OutlinedButton(onClick = { pickSince = true }) {
+                    Text(Format.fullDate(since), style = MaterialTheme.typography.titleMedium)
+                }
+                if (pickSince) {
+                    io.github.mario2712.locus.ui.editor.DatePickerDialogFor(since, { pickSince = false }) { viewModel.setDocumentedSince(it); pickSince = false }
                 }
                 Text(
-                    stringResource(R.string.profile_documented_since_hint, year),
+                    stringResource(R.string.profile_documented_since_hint, Format.fullDate(since)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -124,7 +126,7 @@ private fun PersonCard(profile: PersonProfile, state: ProfileUiState, onEditBirt
 
         HorizontalDivider()
         Text(stringResource(R.string.profile_milestones), style = MaterialTheme.typography.labelLarge)
-        val documentedSince = LocalDate.of(state.editor.defaults.documentedSinceYear, 1, 1)
+        val documentedSince = state.editor.defaults.documentedSince
         profile.milestones.forEach { milestone ->
             // Vor Beginn der lückenlosen Erfassung wäre „0 Länder“ irreführend
             val beforeRecords = milestone.reached && milestone.date.isBefore(documentedSince)
