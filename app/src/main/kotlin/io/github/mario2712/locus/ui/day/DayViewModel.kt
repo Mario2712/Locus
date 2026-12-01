@@ -27,13 +27,12 @@ import javax.inject.Inject
 class DayViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     clock: Clock,
-    stays: StayRepository,
-    visits: VisitRepository,
+    timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
     patterns: PatternRuleRepository,
     editorCatalog: EditorCatalog,
     suggester: DaySuggester,
     actions: StationActions,
-) : BaseDayViewModel(stays, visits, patterns, editorCatalog, suggester, actions) {
+) : BaseDayViewModel(timelineCache, patterns, editorCatalog, suggester, actions) {
 
     override val date: LocalDate = LocalDate.parse(savedStateHandle.toRoute<DayRoute>().date)
     override val today: LocalDate = LocalDate.now(clock)

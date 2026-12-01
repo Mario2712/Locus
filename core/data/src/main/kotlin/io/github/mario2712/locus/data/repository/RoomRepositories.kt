@@ -33,10 +33,24 @@ import io.github.mario2712.locus.domain.repository.WishRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import java.time.LocalDate
 import javax.inject.Inject
 
 private fun <T, R> Flow<List<T>>.mapList(transform: (T) -> R): Flow<List<R>> = map { it.map(transform) }
+
+/**
+ * Teilt eine vollständige Liste zwischen allen Beobachtern: eine Datenbankabfrage je Änderung statt einer je
+ * Bildschirm/Zwischenspeicher. Ohne Beobachter wird der letzte Stand verworfen, damit ein späterer Aufruf frisch liest.
+ */
+private fun <T> Flow<List<T>>.sharedAll(): Flow<List<T>> = flowOn(kotlinx.coroutines.Dispatchers.IO).shareIn(
+    sharedScope,
+    kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0),
+    replay = 1,
+)
+
+private val sharedScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
 
 class RoomPersonRepository @Inject constructor(
     private val dao: PersonDao,
@@ -111,11 +125,13 @@ class RoomPlaceRepository @Inject constructor(
     }
 }
 
+@javax.inject.Singleton
 class RoomStayRepository @Inject constructor(
     private val dao: StayDao,
     private val meta: SyncMetaFactory,
 ) : StayRepository {
-    override fun observeAll() = dao.observeAll().mapList { it.toDomain() }
+    private val all = dao.observeAll().mapList { it.toDomain() }.sharedAll()
+    override fun observeAll() = all
     override fun observeBetween(from: LocalDate, to: LocalDate) = dao.observeBetween(from, to).mapList { it.toDomain() }
     override fun observeByTrip(tripId: String) = dao.observeByTrip(tripId).mapList { it.toDomain() }
     override suspend fun get(id: String) = dao.get(id)?.toDomain()
@@ -124,11 +140,13 @@ class RoomStayRepository @Inject constructor(
     override suspend fun delete(id: String) = dao.softDelete(id, meta.now(), meta.deviceId())
 }
 
+@javax.inject.Singleton
 class RoomVisitRepository @Inject constructor(
     private val dao: VisitDao,
     private val meta: SyncMetaFactory,
 ) : VisitRepository {
-    override fun observeAll() = dao.observeAll().mapList { it.toDomain() }
+    private val all = dao.observeAll().mapList { it.toDomain() }.sharedAll()
+    override fun observeAll() = all
     override fun observeBetween(from: LocalDate, to: LocalDate) = dao.observeBetween(from, to).mapList { it.toDomain() }
     override fun observeByTrip(tripId: String) = dao.observeByTrip(tripId).mapList { it.toDomain() }
     override fun observeByPlace(placeId: String) = dao.observeByPlace(placeId).mapList { it.toDomain() }

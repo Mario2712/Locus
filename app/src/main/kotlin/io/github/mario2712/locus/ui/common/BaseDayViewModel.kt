@@ -64,6 +64,9 @@ data class TimelineInputs(
     val visits: List<Visit> = emptyList(),
     val rules: List<PatternRule> = emptyList(),
     val editor: EditorData = EditorData(),
+    /** Aufgelöste Timeline aus dem gemeinsamen Zwischenspeicher. */
+    val resolved: List<Stay> = emptyList(),
+    val snapshot: TimelineSnapshot? = null,
 )
 
 /**
@@ -71,8 +74,7 @@ data class TimelineInputs(
  * Vorschlag, Schnellaktionen, Besuche.
  */
 abstract class BaseDayViewModel(
-    stays: StayRepository,
-    visits: VisitRepository,
+    timelineCache: TimelineCache,
     patterns: PatternRuleRepository,
     private val editorCatalog: EditorCatalog,
     private val suggester: DaySuggester,
@@ -86,16 +88,17 @@ abstract class BaseDayViewModel(
     private val messageChannel = Channel<UiMessage>(Channel.BUFFERED)
     val messages = messageChannel.receiveAsFlow()
 
-    protected val inputs: Flow<TimelineInputs> = combine(
-        stays.observeAll(), visits.observeAll(), patterns.observeAll(), editorCatalog.data,
-    ) { s, v, r, e -> TimelineInputs(s, v, r, e) }
+    // Gemeinsamer Zwischenspeicher statt eigener Datenbankabfrage und eigener Auflösung der Timeline
+    protected val inputs: Flow<TimelineInputs> = combine(timelineCache.snapshot, patterns.observeAll()) { snap, r ->
+        TimelineInputs(snap.stays, snap.visits, r, snap.editor, snap.resolved, snap)
+    }
 
     protected fun buildDayState(input: TimelineInputs): DayState {
         lastInputs = input
         val editor = input.editor
         val homes = editor.homebases
         val homeId = homes.at(date)
-        val resolved = Timeline.resolve(input.stays, homes, today)
+        val resolved = input.resolved
         val raw = input.stays.filter { it.covers(date) && (it.startDate == date || !it.overnight) }
             .sortedWith(compareBy({ if (it.startDate < date) 0 else 1 }, { it.sortIndex }))
         val own = raw.filter { me in it.participants }
@@ -117,7 +120,7 @@ abstract class BaseDayViewModel(
             baseAtEnd = baseAtEnd,
             tripDay = tripBase?.let { ChronoUnit.DAYS.between(Timeline.tripStart(it, me, resolved), date).toInt() + 1 },
             trip = tripBase?.let {
-                io.github.mario2712.locus.domain.trips.Trips.derive(input.stays, input.visits, editor.placesById, me, homes, today)
+                (input.snapshot?.myTrips ?: io.github.mario2712.locus.domain.trips.Trips.derive(input.stays, input.visits, editor.placesById, me, homes, today))
                     .firstOrNull { t -> t.precision == io.github.mario2712.locus.domain.model.DatePrecision.DAY && date in t.start..t.end }
             },
             stations = own.map(editor::stayItem),
@@ -129,7 +132,8 @@ abstract class BaseDayViewModel(
             } else {
                 null
             },
-            combos = DayInsights.recentCombos(me, input.stays, limit = 5, excludePlaceId = currentPlace)
+            // Nur die letzten gut 13 Monate durchsuchen – genügt für „zuletzt genutzt“ und spart das Sortieren aller Jahre
+            combos = DayInsights.recentCombos(me, input.stays.filter { it.startDate.isAfter(today.minusDays(400)) }.ifEmpty { input.stays }, limit = 5, excludePlaceId = currentPlace)
                 .filter { it.placeId in editor.placesById && it.stayTypeId in editor.typesById },
             recentVisitPlaces = DayInsights.recentVisitPlaces(me, input.visits).filter { it in editor.placesById },
             visitSuggestions = run {

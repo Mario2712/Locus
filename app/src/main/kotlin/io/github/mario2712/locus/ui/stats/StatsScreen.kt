@@ -169,8 +169,14 @@ class StatsViewModel @Inject constructor(
                 (first ?: today) to today
             }
         }
+        // Gesamtdaten einmal vorbereiten und für Zeitraum, Vorzeitraum und alle Jahre wiederverwenden
+        val ctx = YearStats.context(
+            subject, s, v, editor.placesById, editor.typesById, editor.categoriesById, editor.homebases, today, wf,
+            preResolved = if (who == StatsPerson.TOGETHER) null else snap.resolved,
+        )
         fun compute(a: LocalDate, b: LocalDate, allTime: Boolean = false) = YearStats.compute(
             a, b, subject, s, v, editor.placesById, editor.typesById, editor.categoriesById, editor.rank, editor.homebases, today, wf, allTime,
+            context = ctx,
         )
         val stats = compute(from, to, allTime = p == StatsPeriod.All)
         // Nur berechnen, was der sichtbare Reiter zeigt (0 Überblick, 1 Besuche, 4 Rekorde, 5 Besonderes).

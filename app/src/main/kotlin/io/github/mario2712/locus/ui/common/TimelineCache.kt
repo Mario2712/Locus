@@ -33,6 +33,13 @@ class TimelineSnapshot(
     val daysPerYear: Map<Int, Int> by lazy { EntryCoverage.daysPerYear(coverage) }
     val activeMonths: Set<java.time.YearMonth> by lazy { EntryCoverage.months(coverage) }
 
+    /** Meine Reisen – einmal je Datenstand hergeleitet (Tagesansicht, Reisen). */
+    val myTrips: List<io.github.mario2712.locus.domain.trips.TripSummary> by lazy {
+        io.github.mario2712.locus.domain.trips.Trips.derive(
+            stays, visits, editor.placesById, io.github.mario2712.locus.domain.reference.Defaults.ME, editor.homebases, today,
+        )
+    }
+
     /** Mit implizitem Zuhause (für Orts- und Städtestatistik), je Person einmal berechnet. */
     private val withHomeCache = HashMap<io.github.mario2712.locus.domain.model.PersonId, List<Stay>>()
 
