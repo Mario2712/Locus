@@ -45,6 +45,10 @@ class StatsContext(
     val cityDates: Map<String, Set<LocalDate>>,
     val index: io.github.mario2712.locus.domain.timeline.TimelineIndex,
     val tripList: List<io.github.mario2712.locus.domain.trips.TripSummary>,
+    /** Eigene, taggenaue Besuche. */
+    val ownVisits: List<Visit> = emptyList(),
+    /** Erster Eintrag je Ort/Stadt über die ganze Historie. */
+    val firstSeen: Map<String, LocalDate> = emptyMap(),
 )
 
 /** Statistik einer Person für einen Zeitraum (Jahr, Monat, letzte 30 Tage, frei gewählt). */
@@ -133,12 +137,16 @@ object YearStats {
                 while (!d.isAfter(stay.endDate)) { set += d; d = d.plusDays(1) }
             }
         visits.filter { person in it.participants }.forEach { v -> cityOf(v.placeId)?.let { cityDates.getOrPut(it) { HashSet() } += v.date } }
+        val index = io.github.mario2712.locus.domain.timeline.TimelineIndex(own, person)
+        val ownVisits = visits.filter { person in it.participants && it.precision == DatePrecision.DAY }
         return StatsContext(
             resolved = resolved,
             own = own,
+            ownVisits = ownVisits,
+            firstSeen = DetailStatsCalculator.firstSeen(index.own, ownVisits, places),
             points = CountryPointsCalculator().calculate(resolved, visits, places, stayTypes, visitCategories),
             cityDates = cityDates,
-            index = io.github.mario2712.locus.domain.timeline.TimelineIndex(own, person),
+            index = index,
             tripList = Trips.derive(if (workFilter == WorkFilter.ALL) stays else resolved, visits, places, person, homebases, today),
         )
     }
@@ -183,7 +191,7 @@ object YearStats {
         val ctx = context ?: context(person, stays, visits, places, stayTypes, visitCategories, homebases, today, workFilter)
         val resolved = ctx.resolved
         val own = ctx.own
-        val summaries = DayInsights.summaries(from, to, person, resolved, rank)
+        val summaries = DayInsights.summaries(from, to, person, resolved, rank, prebuilt = ctx.index)
 
         // Arbeitsorte je Monat
         val months = generateSequence(YearMonth.from(from)) { it.plusMonths(1) }.takeWhile { !it.isAfter(YearMonth.from(rangeTo)) }
@@ -204,10 +212,9 @@ object YearStats {
         fun homeCountry(date: LocalDate) = homebases.at(date)?.let { places[it]?.let { p -> ReferenceData.countableCountry(p.countryIso2)?.iso2 } }
         var domestic = 0
         var abroad = 0
-        val rangeOwn = own.filter { it.startDate <= to && it.endDate >= from }
         summaries.forEach { (date, summary) ->
             if (stayTypes[summary.mainTypeId]?.group != StayGroup.VACATION) return@forEach
-            val vacationAbroad = rangeOwn.any { stay ->
+            val vacationAbroad = ctx.index.covering(date).any { stay ->
                 stay.precision == DatePrecision.DAY && stay.covers(date) && stayTypes[stay.typeId]?.group == StayGroup.VACATION &&
                     places[stay.placeId]?.let { ReferenceData.countableCountry(it.countryIso2)?.iso2 } != homeCountry(date)
             }
@@ -266,7 +273,8 @@ object YearStats {
             mainTypeByDate = summaries.mapValues { it.value.mainTypeId },
             citiesVisited = cityDates.count { (_, dates) -> dates.any { it in from..to } },
             details = DetailStatsCalculator.compute(
-                from, to, person, resolved, visits, places, stayTypes, homebases, summaries, tripList, today,
+                from, to, person, resolved, visits, places, stayTypes, homebases, summaries, tripList, today, prebuilt = ctx.index,
+                prebuiltOwnVisits = ctx.ownVisits, prebuiltFirstSeen = ctx.firstSeen,
             ),
         )
     }

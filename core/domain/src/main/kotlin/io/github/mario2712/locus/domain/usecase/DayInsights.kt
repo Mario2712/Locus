@@ -57,9 +57,11 @@ object DayInsights {
         person: PersonId,
         stays: List<Stay>,
         rank: (String) -> Int = { 0 },
+        /** Bereits gebauter Index (spart das erneute Aufbereiten aller Stationen). */
+        prebuilt: io.github.mario2712.locus.domain.timeline.TimelineIndex? = null,
     ): Map<LocalDate, DaySummary> {
         val classifier = DayClassifier(rank)
-        val index = io.github.mario2712.locus.domain.timeline.TimelineIndex(stays, person)
+        val index = prebuilt?.takeIf { it.person == person } ?: io.github.mario2712.locus.domain.timeline.TimelineIndex(stays, person)
         return generateSequence(from) { it.plusDays(1) }
             .takeWhile { !it.isAfter(to) }
             .mapNotNull { day -> classifier.classify(day, index.covering(day))?.let { day to it } }
