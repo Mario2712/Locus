@@ -47,6 +47,7 @@ class BackupManager @Inject constructor(
             reminderMinutes = r.time.hour * 60 + r.time.minute,
             autoBackup = b.autoBackup,
             sharedStayTypeIds = d.sharedStayTypeIds.sorted(),
+            documentedSinceDate = d.documentedSinceDate?.toString(),
         )
     }
 
@@ -61,6 +62,8 @@ class BackupManager @Inject constructor(
                 documentedSinceYear = s.documentedSinceYear,
                 sortByUsage = s.sortByUsage,
                 sharedStayTypeIds = s.sharedStayTypeIds?.toSet() ?: current.sharedStayTypeIds,
+                documentedSinceDate = s.documentedSinceDate?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                    ?: current.documentedSinceDate.takeIf { s.documentedSinceYear == current.documentedSinceYear },
             ),
         )
         settings.setReminder(io.github.mario2712.locus.domain.model.ReminderSettings(s.reminderEnabled, java.time.LocalTime.of(s.reminderMinutes / 60, s.reminderMinutes % 60)))

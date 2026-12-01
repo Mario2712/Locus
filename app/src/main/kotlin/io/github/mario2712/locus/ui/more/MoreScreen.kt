@@ -45,6 +45,7 @@ fun MoreScreen(
     onOpenStats: () -> Unit,
     onOpenData: () -> Unit,
     onOpenAbout: () -> Unit = {},
+    onOpenGaps: () -> Unit = {},
 ) {
     val groups = listOf(
         R.string.more_group_analyze to listOf(
@@ -59,6 +60,7 @@ fun MoreScreen(
         ),
         R.string.more_group_data to listOf(
             MoreEntry("💾", R.string.data_title, onOpenData),
+            MoreEntry("🔎", R.string.gaps_title, onOpenGaps),
         ),
     )
     Column(

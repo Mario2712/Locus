@@ -85,8 +85,8 @@ object LongTermStats {
     }
 
     /** Durchschnitt je Kalendermonat über alle Monate mit Arbeitstagen. */
-    fun typicalMonths(work: List<MonthWork>): List<TypicalMonth> = work
-        .filter { it.homeofficeOnly + it.officeDays + it.businessTripDays > 0 }
+    fun typicalMonths(work: List<MonthWork>, since: java.time.YearMonth? = null): List<TypicalMonth> = work
+        .filter { it.workDays > 0 && (since == null || !it.month.isBefore(since)) }
         .groupBy { it.month.month }
         .toSortedMap()
         .map { (month, list) ->
@@ -94,10 +94,22 @@ object LongTermStats {
         }
 
     /** Homeoffice-Anteil je Jahr: reine Homeoffice-Tage im Verhältnis zu allen Arbeitstagen. */
-    fun homeofficeShareByYear(work: List<MonthWork>): Map<Int, Double> = work.groupBy { it.month.year }
+    fun homeofficeShareByYear(work: List<MonthWork>, since: java.time.YearMonth? = null): Map<Int, Double> = work
+        .filter { since == null || !it.month.isBefore(since) }
+        .groupBy { it.month.year }
         .mapValues { (_, list) ->
             val total = list.sumOf { it.homeofficeOnly + it.officeDays + it.businessTripDays }
             if (total == 0) 0.0 else list.sumOf { it.homeofficeOnly }.toDouble() / total
         }
         .toSortedMap()
+
+    /** Homeoffice-Anteil je Quartal (nur Quartale mit Arbeitstagen), chronologisch: (Jahr, Quartal 1–4) → Anteil. */
+    fun homeofficeShareByQuarter(work: List<MonthWork>, since: java.time.YearMonth? = null): List<Pair<Pair<Int, Int>, Double>> = work
+        .filter { since == null || !it.month.isBefore(since) }
+        .groupBy { it.month.year to (it.month.monthValue - 1) / 3 + 1 }
+        .mapNotNull { (key, list) ->
+            val total = list.sumOf { it.workDays }
+            if (total == 0) null else key to list.sumOf { it.homeofficeOnly }.toDouble() / total
+        }
+        .sortedWith(compareBy({ it.first.first }, { it.first.second }))
 }
