@@ -52,6 +52,8 @@ data class CalendarUiState(
     val selectionStart: LocalDate? = null,
     val legend: List<Pair<String, Long>> = emptyList(),
     val editor: EditorData = EditorData(),
+    val activeMonths: Set<YearMonth> = emptySet(),
+    val daysPerYear: Map<Int, Int> = emptyMap(),
 )
 
 @HiltViewModel
@@ -63,7 +65,18 @@ class CalendarViewModel @Inject constructor(
     timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
     private val editing: StationActions,
     private val safety: io.github.mario2712.locus.backup.SafetyBackups,
+    patternRules: io.github.mario2712.locus.domain.repository.PatternRuleRepository,
 ) : ViewModel() {
+    private val rules = patternRules.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), emptyList())
+
+    /** Vorlage, die das Wochentags-Muster im Zeitraum am häufigsten nutzt (für „Zeitraum füllen“). */
+    fun suggestedTemplate(range: ClosedRange<LocalDate>): String? {
+        val weekdays = generateSequence(range.start) { it.plusDays(1) }.takeWhile { !it.isAfter(range.endInclusive) }
+            .map { it.dayOfWeek }.toList()
+        return rules.value.filter { it.personId == me && it.templateId != null && it.weekday in weekdays }
+            .groupingBy { it.templateId!! }.eachCount().maxByOrNull { it.value }?.key
+    }
 
     val today: LocalDate = LocalDate.now(clock)
     private val me = Defaults.ME
@@ -104,7 +117,7 @@ class CalendarViewModel @Inject constructor(
             .mapNotNull { id -> editor.typesById[id] }
             .sortedBy { it.sortOrder }
             .map { it.name to it.colorArgb }
-        CalendarUiState(m, days, sel.second, sel.first, legend, editor)
+        CalendarUiState(m, days, sel.second, sel.first, legend, editor, snap.activeMonths, snap.daysPerYear)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), CalendarUiState(YearMonth.from(today)))
 
     fun setMonth(value: YearMonth) {
@@ -135,7 +148,10 @@ class CalendarViewModel @Inject constructor(
         if (days >= io.github.mario2712.locus.backup.SafetyBackups.FILL_MIN_DAYS) {
             safety.create(io.github.mario2712.locus.backup.SafetyBackups.Reason.FILL)
         }
-        messageChannel.send(editing.undo.record(range.start, range.endInclusive) { editing.fill(range.start, range.endInclusive, me, draft) })
+        messageChannel.send(editing.undo.record(range.start, range.endInclusive) {
+            val editor = state.value.editor
+            editing.fill(range.start, range.endInclusive, me, draft, editor.defaults, editor.templatesById)
+        })
         clearSelection()
     }
 

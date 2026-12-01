@@ -186,8 +186,14 @@ data class FillDraft(
     val typeId: String? = null,
     val placeId: String? = null,
     val skipWeekendsAndHolidays: Boolean = true,
-)
+    /** Gesetzt: Zeitraum mit dieser Vorlage füllen statt mit einer einzelnen Station. */
+    val templateId: String? = null,
+    val useTemplate: Boolean = false,
+) {
+    val isValid: Boolean get() = if (useTemplate) templateId != null else typeId != null && placeId != null
+}
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun FillRangeDialog(
     from: LocalDate,
@@ -196,17 +202,48 @@ fun FillRangeDialog(
     onDismiss: () -> Unit,
     onConfirm: (FillDraft) -> Unit,
     onCreatePlace: suspend (PlaceDraft) -> Place,
+    /** Vorlage aus dem Wochentags-Muster: dann ist „Vorlage“ vorausgewählt. */
+    suggestedTemplateId: String? = null,
 ) {
-    var draft by remember { mutableStateOf(FillDraft()) }
+    var draft by remember {
+        mutableStateOf(
+            FillDraft(
+                useTemplate = suggestedTemplateId != null && editor.templatesById.containsKey(suggestedTemplateId),
+                templateId = suggestedTemplateId?.takeIf { editor.templatesById.containsKey(it) },
+            ),
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.fill_title, Format.shortDate(from), Format.shortDate(to))) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.editor_type), style = MaterialTheme.typography.labelLarge)
-                TypeChips(editor.activeStayTypes, draft.typeId) { draft = draft.copy(typeId = it) }
-                Text(stringResource(R.string.editor_place), style = MaterialTheme.typography.labelLarge)
-                PlaceField(editor.sortedPlaces, draft.placeId, { draft = draft.copy(placeId = it) }, onCreatePlace)
+                if (editor.templates.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(!draft.useTemplate, { draft = draft.copy(useTemplate = false) },
+                            label = { Text(stringResource(R.string.fill_mode_station)) })
+                        androidx.compose.material3.FilterChip(draft.useTemplate, { draft = draft.copy(useTemplate = true) },
+                            label = { Text(stringResource(R.string.fill_mode_template)) })
+                    }
+                }
+                if (draft.useTemplate) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        editor.templates.sortedBy { it.sortOrder }.forEach { template ->
+                            androidx.compose.material3.FilterChip(
+                                draft.templateId == template.id, { draft = draft.copy(templateId = template.id) },
+                                label = { Text("📋 ${template.name}") },
+                            )
+                        }
+                    }
+                    draft.templateId?.let { editor.templatesById[it] }?.let { template ->
+                        Text(editor.stepsLabel(template.steps), style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    Text(stringResource(R.string.editor_type), style = MaterialTheme.typography.labelLarge)
+                    TypeChips(editor.activeStayTypes, draft.typeId) { draft = draft.copy(typeId = it) }
+                    Text(stringResource(R.string.editor_place), style = MaterialTheme.typography.labelLarge)
+                    PlaceField(editor.sortedPlaces, draft.placeId, { draft = draft.copy(placeId = it) }, onCreatePlace)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = draft.skipWeekendsAndHolidays,
@@ -222,7 +259,7 @@ fun FillRangeDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = draft.typeId != null && draft.placeId != null, onClick = { onConfirm(draft) }) {
+            TextButton(enabled = draft.isValid, onClick = { onConfirm(draft) }) {
                 Text(stringResource(R.string.action_save))
             }
         },

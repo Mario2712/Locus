@@ -481,6 +481,10 @@
     <string name="place_link_osm">Mit OSM verknüpfen</string>
     <string name="place_make_homebase">Als Homebase festlegen</string>
     <string name="place_record">Orts-Akte</string>
+    <string name="fill_mode_station">Einzelne Station</string>
+    <string name="fill_mode_template">Vorlage</string>
+    <string name="year_grid_title">Jahr wählen</string>
+    <string name="year_grid_days">%1$d T.</string>
     <string name="catalog_shared">Standardmäßig gemeinsam</string>
     <string name="catalog_shared_hint">Neue Stationen dieser Art werden mit den Reise-Teilnehmern (z. B. Ich &amp; Johanna) vorbelegt. Während einer Reise gelten immer die Reisenden.</string>
     <string name="catalog_shared_tag">gemeinsam</string>

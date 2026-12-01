@@ -173,6 +173,9 @@ fun CalendarScreen(
             latest = currentMonth.plusYears(1),
             onDismiss = { pickMonth = false },
             onSelect = { viewModel.setMonth(it); pickMonth = false },
+            activeMonths = state.activeMonths,
+            daysPerYear = state.daysPerYear,
+            earliestYear = minOf(state.editor.defaults.documentedSinceYear, state.daysPerYear.keys.minOrNull() ?: currentMonth.year),
         )
     }
     val selection = state.selection
@@ -184,6 +187,7 @@ fun CalendarScreen(
             onDismiss = { showFill = false },
             onConfirm = { viewModel.fill(selection, it); showFill = false },
             onCreatePlace = viewModel::createPlace,
+            suggestedTemplateId = remember(selection) { viewModel.suggestedTemplate(selection) },
         )
     }
 }
