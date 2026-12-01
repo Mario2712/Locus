@@ -98,6 +98,19 @@ object DetailStatsCalculator {
 
     fun dominant(modes: Set<TransportMode>): TransportMode? = dominance.firstOrNull { it in modes }
 
+    /** Erster Eintrag je Ort und je Stadt (für „neu entdeckt“). */
+    fun firstSeen(own: List<Stay>, ownVisits: List<Visit>, places: Map<String, Place>): Map<String, LocalDate> {
+        fun cityOf(id: String): String? = places[id]?.let { if (it.kind == PlaceKind.CITY) it.id else it.parentPlaceId }
+        val firstSeen = HashMap<String, LocalDate>()
+        fun seen(id: String, date: LocalDate) {
+            val current = firstSeen[id]
+            if (current == null || date < current) firstSeen[id] = date
+        }
+        own.forEach { s -> seen(s.placeId, s.startDate); cityOf(s.placeId)?.let { seen(it, s.startDate) } }
+        ownVisits.forEach { v -> seen(v.placeId, v.date); cityOf(v.placeId)?.let { seen(it, v.date) } }
+        return firstSeen
+    }
+
     fun compute(
         from: LocalDate,
         to: LocalDate,
@@ -111,11 +124,16 @@ object DetailStatsCalculator {
         summaries: Map<LocalDate, DaySummary>,
         trips: List<TripSummary>,
         today: LocalDate,
+        prebuilt: io.github.mario2712.locus.domain.timeline.TimelineIndex? = null,
+        /** Vorbereitet über die ganze Historie: eigene Besuche und erster Eintrag je Ort/Stadt. */
+        prebuiltOwnVisits: List<Visit>? = null,
+        prebuiltFirstSeen: Map<String, LocalDate>? = null,
     ): DetailStats {
-        val own = resolved.filter { person in it.participants && it.precision == DatePrecision.DAY }
-        val index = io.github.mario2712.locus.domain.timeline.TimelineIndex(own, person)
-        val ownVisits = visits.filter { person in it.participants && it.precision == DatePrecision.DAY }
+        val own = prebuilt?.takeIf { it.person == person }?.own ?: resolved.filter { person in it.participants && it.precision == DatePrecision.DAY }
+        val index = prebuilt?.takeIf { it.person == person } ?: io.github.mario2712.locus.domain.timeline.TimelineIndex(own, person)
+        val ownVisits = prebuiltOwnVisits ?: visits.filter { person in it.participants && it.precision == DatePrecision.DAY }
         val rangeVisits = ownVisits.filter { it.date in from..to }
+        val visitsByDate = rangeVisits.groupBy { it.date }
 
         // Besuche
         val visitsByCategory = rangeVisits.flatMap { it.categoryIds }.groupingBy { it }.eachCount()
@@ -126,14 +144,7 @@ object DetailStatsCalculator {
         val topByCategory = visitsByCategory.keys.associateWith { cat -> top(rangeVisits.filter { cat in it.categoryIds }) }
 
         // Neu entdeckt (erster Eintrag überhaupt im Zeitraum)
-        fun cityOf(id: String): String? = places[id]?.let { if (it.kind == PlaceKind.CITY) it.id else it.parentPlaceId }
-        val firstSeen = mutableMapOf<String, LocalDate>()
-        fun seen(id: String, date: LocalDate) {
-            val current = firstSeen[id]
-            if (current == null || date < current) firstSeen[id] = date
-        }
-        own.forEach { s -> seen(s.placeId, s.startDate); cityOf(s.placeId)?.let { seen(it, s.startDate) } }
-        ownVisits.forEach { v -> seen(v.placeId, v.date); cityOf(v.placeId)?.let { seen(it, v.date) } }
+        val firstSeen = prebuiltFirstSeen ?: firstSeen(own, ownVisits, places)
         val homeIds = homebases.placeIds
         val newIds = firstSeen.filter { it.value in from..to }.keys.filter { it !in homeIds }
         val newCities = newIds.filter { places[it]?.kind == PlaceKind.CITY }.sortedBy { firstSeen[it] }
@@ -263,7 +274,7 @@ object DetailStatsCalculator {
             if (index.baseAtStart(date) != null || index.baseAtEnd(date, homebases, today) != null) return@forEach
             // Endet der Tag an einem Transit-Halt (z. B. Abflughafen), ist es kein Tagesausflug, sondern Reisebeginn.
             if (isTransit(dayStays.sortedWith(Timeline.chronological).last())) return@forEach
-            (dayStays.map { it.placeId } + rangeVisits.filter { it.date == date }.map { it.placeId }).forEach { id ->
+            (dayStays.map { it.placeId } + visitsByDate[date].orEmpty().map { it.placeId }).forEach { id ->
                 val d = km(homebases.at(date), id) * 1000
                 if (d > dayTripBest) { dayTripBest = d; dayTripPlace = id; dayTripDate = date }
             }

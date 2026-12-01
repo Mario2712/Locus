@@ -131,6 +131,11 @@ class StatsViewModel @Inject constructor(
     editorCatalog: EditorCatalog,
     timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
 ) : ViewModel() {
+    // Zwischenspeicher der Berechnung (nur im Rechen-Thread der Statistik benutzt)
+    private var memoKey: Any? = null
+    private var memoCtx: io.github.mario2712.locus.domain.stats.StatsContext? = null
+    private val memoResults = HashMap<Triple<LocalDate, LocalDate, Boolean>, YearStatsData>()
+
     val today: LocalDate = LocalDate.now(clock)
     private val period = MutableStateFlow<StatsPeriod>(StatsPeriod.Year(today.year))
     private val workFilter = MutableStateFlow(WorkFilter.ALL)
@@ -169,9 +174,24 @@ class StatsViewModel @Inject constructor(
                 (first ?: today) to today
             }
         }
-        fun compute(a: LocalDate, b: LocalDate, allTime: Boolean = false) = YearStats.compute(
-            a, b, subject, s, v, editor.placesById, editor.typesById, editor.categoriesById, editor.rank, editor.homebases, today, wf, allTime,
-        )
+        // Gesamtdaten einmal vorbereiten und für Zeitraum, Vorzeitraum und alle Jahre wiederverwenden;
+        // bei gleichem Datenstand (z. B. Reiterwechsel) auch die fertigen Ergebnisse.
+        val key = Triple(snap, who, wf)
+        if (key != memoKey) {
+            memoKey = key
+            memoCtx = YearStats.context(
+                subject, s, v, editor.placesById, editor.typesById, editor.categoriesById, editor.homebases, today, wf,
+                preResolved = if (who == StatsPerson.TOGETHER) null else snap.resolved,
+            )
+            memoResults.clear()
+        }
+        val ctx = memoCtx!!
+        fun compute(a: LocalDate, b: LocalDate, allTime: Boolean = false) = memoResults.getOrPut(Triple(a, b, allTime)) {
+            YearStats.compute(
+                a, b, subject, s, v, editor.placesById, editor.typesById, editor.categoriesById, editor.rank, editor.homebases, today, wf, allTime,
+                context = ctx,
+            )
+        }
         val stats = compute(from, to, allTime = p == StatsPeriod.All)
         // Nur berechnen, was der sichtbare Reiter zeigt (0 Überblick, 1 Besuche, 4 Rekorde, 5 Besonderes).
         val perYear = if (p == StatsPeriod.All && (visibleTab == 0 || visibleTab == 4)) {

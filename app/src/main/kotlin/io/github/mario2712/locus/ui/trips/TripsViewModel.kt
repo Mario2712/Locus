@@ -77,7 +77,7 @@ class TripsViewModel @Inject constructor(
         val v = snap.visits
         val editor = snap.editor
         val home = editor.homebases
-        val trips = Trips.derive(s, v, editor.placesById, Defaults.ME, home, today)
+        val trips = snap.myTrips
         val resolved = snap.resolved
         val allDays = TimelineDays.build(resolved, v, Defaults.ME, today)
         TripsUiState(

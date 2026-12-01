@@ -44,22 +44,21 @@ data class TodayUiState(
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     clock: Clock,
-    stays: StayRepository,
-    visits: VisitRepository,
+    timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
     patterns: PatternRuleRepository,
     settings: SettingsRepository,
     editorCatalog: EditorCatalog,
     suggester: DaySuggester,
     actions: StationActions,
     private val countryPoints: CountryPointsCalculator,
-) : BaseDayViewModel(stays, visits, patterns, editorCatalog, suggester, actions) {
+) : BaseDayViewModel(timelineCache, patterns, editorCatalog, suggester, actions) {
 
     override val today: LocalDate = LocalDate.now(clock)
     override val date: LocalDate = today
 
     val state: StateFlow<TodayUiState> = combine(inputs, settings.observeReminder()) { input, reminder ->
         val editor = input.editor
-        val resolved = Timeline.resolve(input.stays, editor.homebases, today)
+        val resolved = input.resolved
 
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val summaries = DayInsights.summaries(weekStart, weekStart.plusDays(6), me, resolved, editor.rank)
