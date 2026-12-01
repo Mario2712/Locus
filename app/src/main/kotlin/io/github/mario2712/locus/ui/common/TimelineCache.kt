@@ -28,6 +28,11 @@ class TimelineSnapshot(
     /** Aufgelöste Stationen (laufende Basen verlängert). */
     val resolved: List<Stay>,
 ) {
+    /** Tage mit Einträgen (bis heute) – für Jahresraster und Monatspunkte. */
+    val coverage: Set<LocalDate> by lazy { EntryCoverage.dates(resolved, visits, today) }
+    val daysPerYear: Map<Int, Int> by lazy { EntryCoverage.daysPerYear(coverage) }
+    val activeMonths: Set<java.time.YearMonth> by lazy { EntryCoverage.months(coverage) }
+
     /** Mit implizitem Zuhause (für Orts- und Städtestatistik), je Person einmal berechnet. */
     private val withHomeCache = HashMap<io.github.mario2712.locus.domain.model.PersonId, List<Stay>>()
 

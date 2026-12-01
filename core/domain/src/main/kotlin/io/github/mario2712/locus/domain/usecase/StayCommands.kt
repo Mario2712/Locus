@@ -303,6 +303,7 @@ class StayCommands(
         placeId: String,
         skipWeekendsAndHolidays: Boolean,
         isHoliday: (LocalDate) -> Boolean = AustrianHolidays::isHoliday,
+        participants: Set<PersonId> = setOf(person),
     ): Int {
         require(!to.isBefore(from)) { "Ende darf nicht vor Beginn liegen" }
         val existing = stays.observeBetween(from, to).first()
@@ -316,7 +317,7 @@ class StayCommands(
                 stays.upsert(
                     Stay(
                         id = newId(), placeId = placeId, typeId = stayTypeId, startDate = day,
-                        participants = setOf(person),
+                        participants = participants + person,
                     ),
                 )
                 created++
@@ -324,5 +325,44 @@ class StayCommands(
             day = day.plusDays(1)
         }
         return created
+    }
+
+    /**
+     * Zeitraum mit einer Vorlage füllen: an jedem freien Tag alle Schritte der Vorlage.
+     * Bereits eingetragene Tage bleiben unverändert; optional ohne Wochenenden und Feiertage.
+     * @return Anzahl gefüllter Tage
+     */
+    suspend fun fillRangeWithTemplate(
+        from: LocalDate,
+        to: LocalDate,
+        person: PersonId,
+        steps: List<TemplateStep>,
+        skipWeekendsAndHolidays: Boolean,
+        isHoliday: (LocalDate) -> Boolean = AustrianHolidays::isHoliday,
+        participantsFor: (TemplateStep) -> Set<PersonId>,
+    ): Int {
+        require(!to.isBefore(from)) { "Ende darf nicht vor Beginn liegen" }
+        require(steps.isNotEmpty()) { "Eine Vorlage braucht mindestens einen Schritt" }
+        val existing = stays.observeBetween(from, to).first()
+            .filter { person in it.participants && it.precision == DatePrecision.DAY }
+        var filled = 0
+        var day = from
+        while (!day.isAfter(to)) {
+            val nonWorkday = day.dayOfWeek == DayOfWeek.SATURDAY || day.dayOfWeek == DayOfWeek.SUNDAY || isHoliday(day)
+            if (existing.none { it.covers(day) } && !(skipWeekendsAndHolidays && nonWorkday)) {
+                steps.forEachIndexed { index, step ->
+                    stays.upsert(
+                        Stay(
+                            id = newId(), placeId = step.placeId, typeId = step.stayTypeId, startDate = day,
+                            sortIndex = index, participants = participantsFor(step) + person, source = EntrySource.PATTERN,
+                            overnight = step.overnight, transport = step.transport,
+                        ),
+                    )
+                }
+                filled++
+            }
+            day = day.plusDays(1)
+        }
+        return filled
     }
 }

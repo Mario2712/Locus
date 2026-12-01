@@ -115,6 +115,8 @@ data class StatsUiState(
     /** Nur bei „Gesamt“: Kennzahlen je Jahr, neuestes zuerst. */
     val perYear: List<Pair<Int, YearStatsData>> = emptyList(),
     val years: List<Int> = emptyList(),
+    val daysPerYear: Map<Int, Int> = emptyMap(),
+    val activeMonths: Set<YearMonth> = emptySet(),
     val stats: YearStatsData? = null,
     val editor: EditorData = EditorData(),
     val workFilter: WorkFilter = WorkFilter.ALL,
@@ -213,7 +215,7 @@ class StatsViewModel @Inject constructor(
             coverage = if (all && visibleTab == 0) lt.worldCoverage(countryStats) else null,
             loyal = if (all && visibleTab == 1) lt.loyalPlaces(subject, v, editor.placesById, editor.homebases) else emptyList(),
             rediscovered = if (all && visibleTab == 1) lt.rediscovered(subject, if (who == StatsPerson.TOGETHER) io.github.mario2712.locus.domain.timeline.Timeline.resolve(s, editor.homebases, today) else resolvedAll, v, editor.placesById, editor.homebases) else emptyList(),
-            perYear = perYear, years = years, stats = stats, editor = editor, workFilter = wf,
+            perYear = perYear, years = years, daysPerYear = snap.daysPerYear, activeMonths = snap.activeMonths, stats = stats, editor = editor, workFilter = wf,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), StatsUiState(StatsPeriod.Year(today.year)))
 
@@ -729,15 +731,15 @@ private fun PeriodSelector(state: StatsUiState, viewModel: StatsViewModel) {
     val p = state.period
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(p == StatsPeriod.All, { viewModel.select(StatsPeriod.All) }, label = { Text(stringResource(R.string.stats_period_all)) })
-        Box {
-            FilterChip(p is StatsPeriod.Year, { yearMenu = true }, label = {
-                Text((p as? StatsPeriod.Year)?.year?.toString() ?: stringResource(R.string.stats_choose_year))
-            })
-            DropdownMenu(expanded = yearMenu, onDismissRequest = { yearMenu = false }) {
-                state.years.forEach { y ->
-                    DropdownMenuItem(text = { Text(y.toString()) }, onClick = { viewModel.select(StatsPeriod.Year(y)); yearMenu = false })
-                }
+        if (p is StatsPeriod.Year) {
+            // Gewähltes Jahr: direkt vor/zurück blättern, Antippen öffnet das Jahresraster.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = state.years.any { it < p.year }, onClick = { viewModel.select(StatsPeriod.Year(state.years.filter { it < p.year }.max())) }) { Text("‹") }
+                FilterChip(true, { yearMenu = true }, label = { Text(p.year.toString()) })
+                TextButton(enabled = state.years.any { it > p.year }, onClick = { viewModel.select(StatsPeriod.Year(state.years.filter { it > p.year }.min())) }) { Text("›") }
             }
+        } else {
+            FilterChip(false, { yearMenu = true }, label = { Text(stringResource(R.string.stats_choose_year)) })
         }
         if (p is StatsPeriod.Month) {
             // Gewählter Monat: direkt vor/zurück blättern, Antippen öffnet den Monatswähler.
@@ -755,8 +757,18 @@ private fun PeriodSelector(state: StatsUiState, viewModel: StatsViewModel) {
         FilterChip(p == StatsPeriod.Last30, { viewModel.select(StatsPeriod.Last30) }, label = { Text(stringResource(R.string.stats_period_last30)) })
         FilterChip(p is StatsPeriod.Custom, { pickFrom = true }, label = { Text(stringResource(R.string.stats_period_custom)) })
     }
+    if (yearMenu) {
+        io.github.mario2712.locus.ui.common.YearPickerDialog(
+            selected = (p as? StatsPeriod.Year)?.year,
+            daysPerYear = state.daysPerYear,
+            onDismiss = { yearMenu = false },
+            onSelect = { viewModel.select(StatsPeriod.Year(it)); yearMenu = false },
+        )
+    }
     if (monthMenu) {
         MonthPickerDialog(
+            activeMonths = state.activeMonths,
+            daysPerYear = state.daysPerYear,
             initial = (p as? StatsPeriod.Month)?.month ?: YearMonth.from(viewModel.today),
             latest = YearMonth.from(viewModel.today),
             onDismiss = { monthMenu = false },

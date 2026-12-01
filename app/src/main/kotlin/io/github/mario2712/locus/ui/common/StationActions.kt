@@ -160,11 +160,26 @@ class StationActions @Inject constructor(
         return UiMessage.Deleted
     }
 
-    suspend fun fill(from: LocalDate, to: LocalDate, person: PersonId, draft: FillDraft): UiMessage {
-        val count = commands.fillRange(
-            from, to, person, requireNotNull(draft.typeId), requireNotNull(draft.placeId),
-            draft.skipWeekendsAndHolidays,
-        )
+    suspend fun fill(
+        from: LocalDate,
+        to: LocalDate,
+        person: PersonId,
+        draft: FillDraft,
+        defaults: io.github.mario2712.locus.domain.model.EntryDefaults,
+        templates: Map<String, io.github.mario2712.locus.domain.model.DayTemplate>,
+    ): UiMessage {
+        val template = draft.templateId?.takeIf { draft.useTemplate }?.let { templates[it] }
+        val count = if (template != null) {
+            commands.fillRangeWithTemplate(from, to, person, template.steps, draft.skipWeekendsAndHolidays) { step ->
+                defaults.participantsFor(step.stayTypeId, setOf(person))
+            }
+        } else {
+            val typeId = requireNotNull(draft.typeId)
+            commands.fillRange(
+                from, to, person, typeId, requireNotNull(draft.placeId),
+                draft.skipWeekendsAndHolidays, participants = defaults.participantsFor(typeId, setOf(person)),
+            )
+        }
         return UiMessage.Filled(count)
     }
 

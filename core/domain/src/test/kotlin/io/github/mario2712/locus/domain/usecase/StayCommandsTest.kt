@@ -119,4 +119,23 @@ class StayCommandsTest {
         assertEquals(setOf(ME), chain[2].participants)
         assertEquals(setOf(ME, JOHANNA), chain[3].participants) // „Frei / Zuhause“ standardmäßig gemeinsam
     }
+
+    @Test
+    fun `Zeitraum mit Vorlage fuellen - Werktage, belegte Tage bleiben, Zuhause gemeinsam`() = runTest {
+        val mon = LocalDate.parse("2026-11-30") // Montag
+        commands.addStation(mon.plusDays(1), setOf(ME), StayTypeIds.HOMEOFFICE, "home") // Di schon belegt
+        val steps = listOf(
+            io.github.mario2712.locus.domain.model.TemplateStep(StayTypeIds.OFFICE, "buero"),
+            io.github.mario2712.locus.domain.model.TemplateStep(StayTypeIds.FREE, "home"),
+        )
+        val defaults = io.github.mario2712.locus.domain.model.EntryDefaults()
+        val filled = commands.fillRangeWithTemplate(mon, mon.plusDays(6), ME, steps, skipWeekendsAndHolidays = true, isHoliday = { false }) { step ->
+            defaults.participantsFor(step.stayTypeId, setOf(ME))
+        }
+        assertEquals(4, filled) // Mo, Mi, Do, Fr
+        val monday = repo.all.filter { it.startDate == mon }
+        assertEquals(listOf("buero", "home"), monday.map { it.placeId })
+        assertEquals(setOf(ME, JOHANNA), monday[1].participants)
+        assertEquals(1, repo.all.count { it.startDate == mon.plusDays(1) })
+    }
 }
