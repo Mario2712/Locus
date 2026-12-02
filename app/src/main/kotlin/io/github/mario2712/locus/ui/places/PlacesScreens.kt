@@ -119,14 +119,13 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
                             label = { Text(stringResource(R.string.places_tab_cities) + " (${cities.size})") })
                         FilterChip(tab == PlacesTab.LOCATIONS, { tab = PlacesTab.LOCATIONS },
                             label = { Text(stringResource(R.string.places_tab_locations) + " (${locations.size})") })
-                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                        androidx.compose.material3.TextButton(onClick = { showNew = true }) { Text(stringResource(R.string.places_new)) }
                     }
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
                         label = { Text(stringResource(R.string.editor_search)) }, modifier = Modifier.fillMaxWidth(),
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.AssistChip(onClick = { showNew = true }, label = { Text(stringResource(R.string.places_new)) })
                         Box {
                             FilterChip(countryFilter != null, { countryMenu = true }, label = {
                                 Text(countryFilter?.let { iso -> ReferenceData.country(iso)?.let { "${it.flag} ${it.nameDe}" } }
