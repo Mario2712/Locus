@@ -27,6 +27,8 @@ data class PlaceRecord(
     val stayPeriods: List<StayPeriod> = emptyList(),
     /** Tage, an denen eine andere Person dabei war (Person → Anzahl Tage). */
     val daysWith: Map<PersonId, Int> = emptyMap(),
+    /** Ungefähre Einträge (nur Monat/Jahr oder Datum unbekannt), z. B. „2008“ oder „früher, Datum unbekannt“. */
+    val approximate: List<Stay> = emptyList(),
 ) {
     /** Durchschnittlicher Abstand zwischen zwei Tagen dort, `null` bei weniger als zwei Tagen. */
     val averageIntervalDays: Double?
@@ -79,10 +81,12 @@ object PlaceStats {
         homebases: io.github.mario2712.locus.domain.timeline.Homebases? = null,
     ): Map<String, PlaceRecord> {
         val staysByPlace = resolved.filter { person in it.participants && it.precision == DatePrecision.DAY }.groupBy { it.placeId }
+        val approxByPlace = resolved.filter { person in it.participants && it.precision != DatePrecision.DAY }.groupBy { it.placeId }
         val visitsByPlace = visits.filter { person in it.participants }.groupBy { it.placeId }
         return targets.mapValues { (placeId, children) ->
             val ids = children + placeId
             build(placeId, person, ids.flatMap { staysByPlace[it].orEmpty() }, ids.flatMap { visitsByPlace[it].orEmpty() }, homebases)
+                .copy(approximate = ids.flatMap { approxByPlace[it].orEmpty() }.sortedByDescending { it.startDate })
         }
     }
 

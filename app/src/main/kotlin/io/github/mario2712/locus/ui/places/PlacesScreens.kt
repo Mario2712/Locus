@@ -318,6 +318,11 @@ fun PlaceDetailScreen(
                         }
                     }
                 }
+                PlaceEarlierCard(
+                    place.id, record, state.editor,
+                    onAdd = { year, participants -> viewModel.markEarlier(year, participants) },
+                    onDelete = viewModel::deleteEntry,
+                )
                 if (record.totalDays > 0) {
                     PlaceFiguresCard(record, state.editor, state.today)
                 }

@@ -496,6 +496,16 @@
     <string name="place_link_osm">Mit OSM verknüpfen</string>
     <string name="place_make_homebase">Als Homebase festlegen</string>
     <string name="place_record">Orts-Akte</string>
+    <string name="trips_unknown">Unbekannt</string>
+    <string name="trips_unknown_hint">Vor Beginn der lückenlosen Erfassung, Datum unbekannt. Zählt für Länder, Orts-Akte, Karte und die Gesamtstatistik, erscheint aber nicht in der Reiseliste.</string>
+    <string name="place_earlier_title">Früher hier gewesen</string>
+    <string name="place_earlier_add">Schon früher hier gewesen …</string>
+    <string name="place_earlier_year">Jahr (optional, z. B. 2008)</string>
+    <string name="place_earlier_hint">Ohne Jahr gilt „vor Erfassungsbeginn, Datum unbekannt“. Zählt für Länder, Orts-Akte, Karte und die Gesamtstatistik – nicht für Tagesstatistiken und Rekorde.</string>
+    <string name="place_earlier_unknown">vor %1$s · Datum unbekannt</string>
+    <string name="place_earlier_year_entry">%1$s · ungefähr</string>
+    <string name="place_earlier_month_entry">%1$s · ungefähr</string>
+    <string name="map_earlier">Früher</string>
     <string name="gaps_title">Lückenfinder</string>
     <string name="gaps_none">Keine Lücken – seit %1$s ist jeder Tag eingetragen. 🎉</string>
     <plurals name="gaps_summary">
