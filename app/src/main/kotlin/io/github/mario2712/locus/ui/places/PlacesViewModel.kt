@@ -103,13 +103,21 @@ data class PlaceDetailState(
 class PlaceDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     clock: Clock,
-    stays: StayRepository,
+    private val stays: StayRepository,
     visits: VisitRepository,
     private val places: PlaceRepository,
     private val search: PlaceSearchController,
     editorCatalog: EditorCatalog,
+    private val commands: io.github.mario2712.locus.domain.usecase.StayCommands,
 ) : ViewModel() {
     private val placeId = savedStateHandle.toRoute<PlaceRoute>().id
+
+    /** „Schon früher hier gewesen“ – mit Jahr oder ohne Datum. */
+    fun markEarlier(year: Int?, participants: Set<io.github.mario2712.locus.domain.model.PersonId>) = viewModelScope.launch {
+        commands.markVisitedEarlier(placeId, participants, year)
+    }
+
+    fun deleteEntry(id: String) = viewModelScope.launch { stays.delete(id) }
     private val today = LocalDate.now(clock)
 
     val state: StateFlow<PlaceDetailState> = combine(stays.observeAll(), visits.observeAll(), editorCatalog.data) { s, v, editor ->

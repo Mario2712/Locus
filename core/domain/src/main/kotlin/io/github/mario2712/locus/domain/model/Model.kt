@@ -66,7 +66,14 @@ val UNKNOWN_DATE: LocalDate = LocalDate.of(1, 1, 1)
 enum class StayGroup { WORK, FREE, VACATION, EDUCATION, OTHER }
 
 /** Woher ein Eintrag stammt. */
-enum class EntrySource { MANUAL, PATTERN, LINK, PHOTO, GPS, IMPORT }
+enum class EntrySource {
+    MANUAL, PATTERN, LINK, PHOTO, GPS, IMPORT,
+    /** „Schon früher hier gewesen“ (nur Jahr oder Datum unbekannt) – kein Reiseeintrag. */
+    EARLIER,
+}
+
+/** Ungefährer Eintrag (nur Monat/Jahr oder Datum unbekannt) – zählt nicht für Tagesstatistiken. */
+val Stay.isApproximate: Boolean get() = precision != DatePrecision.DAY
 
 data class StayType(
     val id: String,

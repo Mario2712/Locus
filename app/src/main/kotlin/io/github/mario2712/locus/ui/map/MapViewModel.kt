@@ -43,6 +43,8 @@ data class MapPlace(
     val days: Int,
     /** Örtlichkeit (Lokal, Gipfel …) statt Stadt – erst beim Hineinzoomen sichtbar. */
     val isLocation: Boolean = false,
+    /** Nur ungefähr bekannt (Jahr oder „früher, Datum unbekannt“) – als hohler Kreis dargestellt. */
+    val approximate: Boolean = false,
 )
 
 data class MapFilter(
@@ -51,6 +53,7 @@ data class MapFilter(
     val showPlaces: Boolean = true,
     val showRoutes: Boolean = true,
     val detailMap: Boolean = false,
+    val showEarlier: Boolean = true,
 )
 
 data class MapUiState(
@@ -153,6 +156,7 @@ class MapViewModel @Inject constructor(
     fun togglePlaces() = filter.update { it.copy(showPlaces = !it.showPlaces) }
     fun toggleRoutes() = filter.update { it.copy(showRoutes = !it.showRoutes) }
     fun toggleDetailMap() = filter.update { it.copy(detailMap = !it.detailMap) }
+    fun toggleEarlier() = filter.update { it.copy(showEarlier = !it.showEarlier) }
 
     private fun rawTerritories(stays: List<Stay>, visits: List<Visit>, editor: EditorData, persons: Set<io.github.mario2712.locus.domain.model.PersonId>): Set<String> {
         val placeIds = stays.filter { s -> s.participants.any { it in persons } && editor.typesById[s.typeId]?.countsForCountryPoints == true }
@@ -168,11 +172,20 @@ class MapViewModel @Inject constructor(
             while (!d.isAfter(stay.endDate)) { days.getOrPut(stay.placeId) { mutableSetOf() } += d; d = d.plusDays(1) }
         }
         visits.filter { vi -> vi.participants.any { it in persons } }.forEach { days.getOrPut(it.placeId) { mutableSetOf() } += it.date }
-        return days.mapNotNull { (id, dates) ->
+        val exact = days.mapNotNull { (id, dates) ->
             val place = editor.placesById[id] ?: return@mapNotNull null
             val lat = place.latitude ?: return@mapNotNull null
             val lon = place.longitude ?: return@mapNotNull null
             MapPlace(id, place.displayName, lat, lon, dates.size, isLocation = place.kind != io.github.mario2712.locus.domain.model.PlaceKind.CITY)
         }
+        // Ungefähre Einträge (z. B. „London 2008“) nur dort, wo es keine tagesgenauen gibt
+        val approximate = stays.filter { s -> s.precision != DatePrecision.DAY && s.participants.any { it in persons } && s.placeId !in days }
+            .map { it.placeId }.distinct().mapNotNull { id ->
+                val place = editor.placesById[id] ?: return@mapNotNull null
+                val lat = place.latitude ?: return@mapNotNull null
+                val lon = place.longitude ?: return@mapNotNull null
+                MapPlace(id, place.displayName, lat, lon, 0, isLocation = place.kind != io.github.mario2712.locus.domain.model.PlaceKind.CITY, approximate = true)
+            }
+        return exact + approximate
     }
 }

@@ -49,6 +49,8 @@ class StatsContext(
     val ownVisits: List<Visit> = emptyList(),
     /** Erster Eintrag je Ort/Stadt über die ganze Historie. */
     val firstSeen: Map<String, LocalDate> = emptyMap(),
+    /** Städte mit ungefähren Einträgen (Stadt → Einträge), z. B. „London 2008“. */
+    val approximateCities: Map<String, List<Stay>> = emptyMap(),
 )
 
 /** Statistik einer Person für einen Zeitraum (Jahr, Monat, letzte 30 Tage, frei gewählt). */
@@ -139,7 +141,11 @@ object YearStats {
         visits.filter { person in it.participants }.forEach { v -> cityOf(v.placeId)?.let { cityDates.getOrPut(it) { HashSet() } += v.date } }
         val index = io.github.mario2712.locus.domain.timeline.TimelineIndex(own, person)
         val ownVisits = visits.filter { person in it.participants && it.precision == DatePrecision.DAY }
+        val approximateCities = own.filter { it.precision != DatePrecision.DAY }
+            .mapNotNull { s -> cityOf(s.placeId)?.let { it to s } }
+            .groupBy({ it.first }, { it.second })
         return StatsContext(
+            approximateCities = approximateCities,
             resolved = resolved,
             own = own,
             ownVisits = ownVisits,
@@ -271,7 +277,11 @@ object YearStats {
             trips = trips,
             topCities = topCities,
             mainTypeByDate = summaries.mapValues { it.value.mainTypeId },
-            citiesVisited = cityDates.count { (_, dates) -> dates.any { it in from..to } },
+            // Ungefähre Einträge zählen mit: mit Jahr im passenden Zeitraum, ohne Datum nur in der Gesamtstatistik
+            citiesVisited = (cityDates.filter { (_, dates) -> dates.any { it in from..to } }.keys +
+                ctx.approximateCities.filter { (_, list) ->
+                    list.any { s -> if (s.precision == DatePrecision.UNKNOWN) allTime else allTime || (s.startDate <= to && s.endDate >= from) }
+                }.keys).size,
             details = DetailStatsCalculator.compute(
                 from, to, person, resolved, visits, places, stayTypes, homebases, summaries, tripList, today, prebuilt = ctx.index,
                 prebuiltOwnVisits = ctx.ownVisits, prebuiltFirstSeen = ctx.firstSeen,

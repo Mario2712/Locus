@@ -42,4 +42,31 @@ class PlaceStatsTest {
         assertEquals(listOf(StayPeriod(d("2026-10-01"), d("2026-10-02")), StayPeriod(d("2026-09-12"), d("2026-09-16"))), r.stayPeriods)
         assertEquals(5, r.nights)
     }
+
+    @Test
+    fun `fruehere Eintraege - in der Orts-Akte, nicht als Reise, Stadt zaehlt in der Gesamtstatistik`() = kotlinx.coroutines.test.runTest {
+        val repo = io.github.mario2712.locus.domain.usecase.FakeStayRepository()
+        val commands = io.github.mario2712.locus.domain.usecase.StayCommands(repo)
+        commands.markVisitedEarlier("london", setOf(me), 2008)
+        commands.markVisitedEarlier("colosseum", setOf(me), null)
+        val places = mapOf(
+            "london" to io.github.mario2712.locus.domain.model.Place("london", "London", io.github.mario2712.locus.domain.model.PlaceKind.CITY, "GB"),
+            "rome" to io.github.mario2712.locus.domain.model.Place("rome", "Rom", io.github.mario2712.locus.domain.model.PlaceKind.CITY, "IT"),
+            "colosseum" to io.github.mario2712.locus.domain.model.Place("colosseum", "Kolosseum", io.github.mario2712.locus.domain.model.PlaceKind.POI, "IT", parentPlaceId = "rome"),
+        )
+        val stays = repo.all
+        assertEquals(1, PlaceStats.record("london", me, stays, emptyList()).approximate.size)
+        assertEquals(1, PlaceStats.record("rome", me, stays, emptyList(), setOf("colosseum")).approximate.size)
+        assertEquals(0, PlaceStats.record("london", me, stays, emptyList()).totalDays)
+        assertEquals(emptyList<Any>(), io.github.mario2712.locus.domain.trips.Trips.derive(stays, emptyList(), places, me, null, d("2026-12-02")))
+
+        val types = io.github.mario2712.locus.domain.reference.Defaults.stayTypes.associateBy { it.id }
+        val cats = io.github.mario2712.locus.domain.reference.Defaults.visitCategories.associateBy { it.id }
+        fun cities(from: String, to: String, allTime: Boolean) = YearStats.compute(
+            d(from), d(to), me, stays, emptyList(), places, types, cats, { 0 }, Homebases.NONE, d("2026-12-02"), allTime = allTime,
+        ).citiesVisited
+        assertEquals(2, cities("2008-01-01", "2026-12-02", allTime = true)) // London (2008) + Rom (ohne Datum)
+        assertEquals(1, cities("2008-01-01", "2008-12-31", allTime = false)) // nur London
+        assertEquals(0, cities("2009-01-01", "2009-12-31", allTime = false))
+    }
 }

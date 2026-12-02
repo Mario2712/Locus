@@ -240,7 +240,7 @@ private fun PastTripDialog(editor: EditorData, viewModel: TripsViewModel, onDism
         DatePrecision.DAY -> start to end
         DatePrecision.MONTH -> yearValue?.let { YearMonth.of(it, month).let { m -> m.atDay(1) to m.atEndOfMonth() } }
         DatePrecision.YEAR -> yearValue?.let { LocalDate.of(it, 1, 1) to LocalDate.of(it, 12, 31) }
-        DatePrecision.UNKNOWN -> null
+        DatePrecision.UNKNOWN -> io.github.mario2712.locus.domain.model.UNKNOWN_DATE to io.github.mario2712.locus.domain.model.UNKNOWN_DATE
     }
 
     AlertDialog(
@@ -257,12 +257,15 @@ private fun PastTripDialog(editor: EditorData, viewModel: TripsViewModel, onDism
                 TextButton(onClick = { placeIds = placeIds + null }) { Text(stringResource(R.string.trips_add_destination)) }
 
                 Text(stringResource(R.string.trips_when), style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(precision == DatePrecision.DAY, { precision = DatePrecision.DAY }, label = { Text(stringResource(R.string.trips_exact)) })
                     FilterChip(precision == DatePrecision.MONTH, { precision = DatePrecision.MONTH }, label = { Text(stringResource(R.string.trips_month)) })
                     FilterChip(precision == DatePrecision.YEAR, { precision = DatePrecision.YEAR }, label = { Text(stringResource(R.string.trips_year_only)) })
+                    FilterChip(precision == DatePrecision.UNKNOWN, { precision = DatePrecision.UNKNOWN }, label = { Text(stringResource(R.string.trips_unknown)) })
                 }
-                if (precision == DatePrecision.DAY) {
+                if (precision == DatePrecision.UNKNOWN) {
+                    Text(stringResource(R.string.trips_unknown_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (precision == DatePrecision.DAY) {
                     ValueButtonRow(stringResource(R.string.editor_from_date), Format.fullDate(start)) { pickStart = true }
                     ValueButtonRow(stringResource(R.string.editor_to_date), Format.fullDate(end)) { pickEnd = true }
                 } else {

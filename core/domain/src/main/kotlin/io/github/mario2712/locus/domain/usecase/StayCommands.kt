@@ -193,6 +193,22 @@ class StayCommands(
         return stay
     }
 
+    /**
+     * „Schon früher hier gewesen“: einfacher Ortseintrag (Stadt oder Örtlichkeit) mit [year] oder ohne Datum.
+     * Zählt für Länder, Orts-Akte, Karte und Gesamtstatistik, erscheint aber nicht als Reise und nicht in Tagesstatistiken.
+     */
+    suspend fun markVisitedEarlier(placeId: String, participants: Set<PersonId>, year: Int?): Stay {
+        val stay = Stay(
+            id = newId(), placeId = placeId, typeId = Defaults.StayTypeIds.VACATION,
+            startDate = year?.let { LocalDate.of(it, 1, 1) } ?: io.github.mario2712.locus.domain.model.UNKNOWN_DATE,
+            endDate = year?.let { LocalDate.of(it, 12, 31) } ?: io.github.mario2712.locus.domain.model.UNKNOWN_DATE,
+            precision = if (year != null) DatePrecision.YEAR else DatePrecision.UNKNOWN,
+            participants = participants, source = EntrySource.EARLIER,
+        )
+        stays.upsert(stay)
+        return stay
+    }
+
     /** Heimreise: Station an der Homebase; damit ist die Homebase wieder die Basis. */
     suspend fun returnHome(
         date: LocalDate,

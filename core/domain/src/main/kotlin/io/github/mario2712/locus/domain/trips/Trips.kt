@@ -1,6 +1,7 @@
 package io.github.mario2712.locus.domain.trips
 
 import io.github.mario2712.locus.domain.model.DatePrecision
+import io.github.mario2712.locus.domain.model.EntrySource
 import io.github.mario2712.locus.domain.model.PersonId
 import io.github.mario2712.locus.domain.model.Place
 import io.github.mario2712.locus.domain.model.Stay
@@ -105,7 +106,7 @@ object Trips {
             )
         }
 
-        val fuzzyTrips = resolved.filter { it.precision == DatePrecision.MONTH || it.precision == DatePrecision.YEAR }
+        val fuzzyTrips = resolved.filter { (it.precision == DatePrecision.MONTH || it.precision == DatePrecision.YEAR) && it.source != EntrySource.EARLIER }
             .groupBy { Triple(it.startDate, it.endDate, it.precision) }
             .map { (key, group) ->
                 build(group, key.first, key.second, key.third, ongoing = false, stays = group, visits = emptyList(), places = places)

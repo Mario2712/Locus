@@ -228,3 +228,70 @@ fun PlaceDaysByYear(record: PlaceRecord, onOpenDay: (LocalDate) -> Unit) {
 private const val LIMIT = 10
 private val SHORT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.", Format.locale)
 private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EE dd.MM.", Format.locale)
+
+/**
+ * „Früher hier gewesen“: ungefähre Einträge (Jahr/Monat oder Datum unbekannt) anzeigen, ergänzen und löschen.
+ * Einfache Ortseinträge („Schon früher hier gewesen …“) lassen sich hier entfernen; Einträge aus vergangenen
+ * Reisen werden nur angezeigt.
+ */
+@Composable
+fun PlaceEarlierCard(
+    placeId: String,
+    record: PlaceRecord,
+    editor: EditorData,
+    onAdd: (Int?, Set<io.github.mario2712.locus.domain.model.PersonId>) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    SectionCard(stringResource(R.string.place_earlier_title)) {
+        record.approximate.forEach { stay ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    when (stay.precision) {
+                        io.github.mario2712.locus.domain.model.DatePrecision.UNKNOWN ->
+                            stringResource(R.string.place_earlier_unknown, Format.fullDate(editor.defaults.documentedSince))
+                        io.github.mario2712.locus.domain.model.DatePrecision.MONTH ->
+                            stringResource(R.string.place_earlier_month_entry, Format.month(stay.startDate))
+                        else -> stringResource(R.string.place_earlier_year_entry, stay.startDate.year.toString())
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                if (stay.source == io.github.mario2712.locus.domain.model.EntrySource.EARLIER) {
+                    TextButton(onClick = { onDelete(stay.id) }) { Text("✕") }
+                }
+            }
+            // Bei einer Stadt: Eintrag einer Örtlichkeit darin mit deren Namen
+            if (stay.placeId != placeId) {
+                Text(editor.placeName(stay.placeId), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        TextButton(onClick = { adding = true }) { Text(stringResource(R.string.place_earlier_add)) }
+    }
+    if (adding) {
+        var year by rememberSaveable { mutableStateOf("") }
+        var participants by remember { mutableStateOf(editor.defaults.tripParticipants) }
+        val yearValue = year.toIntOrNull()?.takeIf { it in 1900..LocalDate.now().year }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text(stringResource(R.string.place_earlier_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = year, onValueChange = { year = it.filter(Char::isDigit).take(4) }, singleLine = true,
+                        label = { Text(stringResource(R.string.place_earlier_year)) },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    )
+                    io.github.mario2712.locus.ui.editor.ParticipantChips(editor.persons, participants) { participants = it }
+                    Text(stringResource(R.string.place_earlier_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = participants.isNotEmpty() && (year.isEmpty() || yearValue != null),
+                    onClick = { onAdd(yearValue, participants); adding = false },
+                ) { Text(stringResource(R.string.action_save)) }
+            },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}

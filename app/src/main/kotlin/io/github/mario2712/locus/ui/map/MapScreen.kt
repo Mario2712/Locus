@@ -216,6 +216,9 @@ private fun MapControls(state: MapUiState, viewModel: MapViewModel) {
         }
         FilterChip(state.filter.showPlaces, viewModel::togglePlaces, label = { Text(stringResource(R.string.map_places)) })
         FilterChip(state.filter.showRoutes, viewModel::toggleRoutes, label = { Text(stringResource(R.string.map_routes)) })
+        if (state.places.any { it.approximate }) {
+            FilterChip(state.filter.showEarlier, viewModel::toggleEarlier, label = { Text(stringResource(R.string.map_earlier)) })
+        }
         FilterChip(state.filter.detailMap, viewModel::toggleDetailMap, label = { Text(stringResource(R.string.map_detail)) })
     }
 }
@@ -253,6 +256,7 @@ private fun addLocusLayers(style: Style, c: MapColors, detail: Boolean) {
     style.addSource(GeoJsonSource("routes", """{"type":"FeatureCollection","features":[]}"""))
     style.addSource(GeoJsonSource("places", """{"type":"FeatureCollection","features":[]}"""))
     style.addSource(GeoJsonSource("pois", """{"type":"FeatureCollection","features":[]}"""))
+    style.addSource(GeoJsonSource("earlier", """{"type":"FeatureCollection","features":[]}"""))
     style.addLayer(
         FillLayer("visited", "countries").withProperties(
             PropertyFactory.fillColor(Color.Transparent.toArgb()),
@@ -278,6 +282,15 @@ private fun addLocusLayers(style: Style, c: MapColors, detail: Boolean) {
             PropertyFactory.circleRadius(Expression.get("r")),
             PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()),
             PropertyFactory.circleStrokeWidth(1f),
+        ),
+    )
+    // Früher besuchte Orte (nur ungefähr bekannt): hohle Kreise
+    style.addLayer(
+        CircleLayer("earlier-circles", "earlier").withProperties(
+            PropertyFactory.circleColor(0x00000000),
+            PropertyFactory.circleRadius(5f),
+            PropertyFactory.circleStrokeColor(c.place),
+            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     // Örtlichkeiten erst ab Regional-Zoom, damit die Weltansicht übersichtlich bleibt.
@@ -313,8 +326,16 @@ private fun updateLocusLayers(style: Style, state: MapUiState, c: MapColors) {
 
     val places = JSONArray()
     val pois = JSONArray()
+    val earlier = JSONArray()
     if (state.filter.showPlaces) {
-        state.places.forEach { p ->
+        state.places.filter { it.approximate }.takeIf { state.filter.showEarlier }.orEmpty().forEach { p ->
+            earlier.put(JSONObject().apply {
+                put("type", "Feature")
+                put("geometry", JSONObject().put("type", "Point").put("coordinates", JSONArray().put(p.longitude).put(p.latitude)))
+                put("properties", JSONObject().put("name", p.name))
+            })
+        }
+        state.places.filter { !it.approximate }.forEach { p ->
             (if (p.isLocation) pois else places).put(JSONObject().apply {
                 put("type", "Feature")
                 put("geometry", JSONObject().put("type", "Point").put("coordinates", JSONArray().put(p.longitude).put(p.latitude)))
@@ -325,6 +346,7 @@ private fun updateLocusLayers(style: Style, state: MapUiState, c: MapColors) {
     }
     style.getSourceAs<GeoJsonSource>("places")?.setGeoJson(JSONObject().put("type", "FeatureCollection").put("features", places).toString())
     style.getSourceAs<GeoJsonSource>("pois")?.setGeoJson(JSONObject().put("type", "FeatureCollection").put("features", pois).toString())
+    style.getSourceAs<GeoJsonSource>("earlier")?.setGeoJson(JSONObject().put("type", "FeatureCollection").put("features", earlier).toString())
 
     val routes = JSONArray()
     state.routes.forEach { line ->
