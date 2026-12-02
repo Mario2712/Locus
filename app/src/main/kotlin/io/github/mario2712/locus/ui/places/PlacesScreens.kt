@@ -88,6 +88,8 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
     var group by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<LocationGroup?>(null) }
     var countryFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var countryMenu by remember { mutableStateOf(false) }
+    var showNew by remember { mutableStateOf(false) }
+    val allPlaces by viewModel.allPlaces.collectAsStateWithLifecycle()
     // Auf-/zugeklappte Gruppen (Schlüssel → offen), ebenfalls über die Detailansicht hinweg gemerkt.
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(mapOf<String, Boolean>()) }
 
@@ -99,6 +101,15 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
     val (cities, locations) = matching.partition { PlaceGroups.isLocality(it.place) }
     val countries = items.mapNotNull { ReferenceData.countableCountry(it.place.countryIso2) }.distinct().sortedBy { it.nameDe }
 
+    if (showNew) {
+        io.github.mario2712.locus.ui.editor.PlacePickerDialog(
+            places = allPlaces,
+            onDismiss = { showNew = false },
+            onSelect = { id -> showNew = false; onOpenPlace(id) },
+            onCreatePlace = viewModel::createPlace,
+            preferLocations = tab == PlacesTab.LOCATIONS,
+        )
+    }
     BackScaffold(stringResource(R.string.places_title), onBack) { modifier ->
         LazyColumn(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             item {
@@ -108,6 +119,8 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
                             label = { Text(stringResource(R.string.places_tab_cities) + " (${cities.size})") })
                         FilterChip(tab == PlacesTab.LOCATIONS, { tab = PlacesTab.LOCATIONS },
                             label = { Text(stringResource(R.string.places_tab_locations) + " (${locations.size})") })
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { showNew = true }) { Text(stringResource(R.string.places_new)) }
                     }
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,

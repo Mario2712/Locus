@@ -17,12 +17,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,10 +57,17 @@ private fun dateOrUnknown(date: java.time.LocalDate, documentedSince: Int): Stri
     if (date == UNKNOWN_DATE) stringResource(R.string.countries_before_year, documentedSince) else Format.fullDate(date)
 
 @Composable
+private fun firstVisitText(name: String, first: java.time.LocalDate, firstKnown: java.time.LocalDate?, documentedSince: Int): String {
+    val base = stringResource(R.string.countries_first_visit, name, dateOrUnknown(first, documentedSince))
+    return if (first == UNKNOWN_DATE && firstKnown != null) base + " " + stringResource(R.string.countries_first_known, Format.fullDate(firstKnown))
+    else base
+}
+
+@Composable
 fun CountriesScreen(onOpenCountry: (String) -> Unit, viewModel: CountriesViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val wishes by viewModel.wishList.collectAsStateWithLifecycle()
-    var filter by remember { mutableStateOf(CountryFilter.VISITED_A) }
+    var filter by rememberSaveable { mutableStateOf(CountryFilter.VISITED_A) }
     val overview = state.overview ?: return
     val nameA = state.personA?.name ?: ""
     val nameB = state.personB?.name ?: ""
@@ -156,8 +163,8 @@ fun CountryDetailScreen(
         ) {
             val since = state.editor.defaults.documentedSinceYear
             SectionCard(statusLabel(row.status, nameA, nameB).ifEmpty { stringResource(R.string.countries_not_visited) }) {
-                row.firstVisitA?.let { Text(stringResource(R.string.countries_first_visit, nameA, dateOrUnknown(it, since))) }
-                row.firstVisitB?.let { Text(stringResource(R.string.countries_first_visit, nameB, dateOrUnknown(it, since))) }
+                row.firstVisitA?.let { Text(firstVisitText(nameA, it, row.firstKnownA, since)) }
+                row.firstVisitB?.let { Text(firstVisitText(nameB, it, row.firstKnownB, since)) }
                 row.lastVisit?.takeIf { it != UNKNOWN_DATE }?.let { Text(stringResource(R.string.countries_last_visit, Format.fullDate(it))) }
                 if (row.daysA > 0) Text(stringResource(R.string.countries_days, nameA, row.daysA))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,25 +223,19 @@ fun CountryDetailScreen(
 
             SectionCard(stringResource(R.string.countries_undated_title)) {
                 val undated = state.undatedByCountry[iso2].orEmpty()
-                if (undated.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.countries_undated_entry, undated.joinToString(", ") { state.editor.participantsLabel(it.participants) }),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = { viewModel.removeUndated(undated) }) { Text(stringResource(R.string.countries_undated_remove)) }
-                } else {
-                    Text(stringResource(R.string.countries_undated_question))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val a = state.personA
-                        val b = state.personB
-                        a?.let { OutlinedButton(onClick = { viewModel.markUndated(iso2, setOf(it.id)) }) { Text(it.name) } }
-                        b?.let { OutlinedButton(onClick = { viewModel.markUndated(iso2, setOf(it.id)) }) { Text(it.name) } }
-                        if (a != null && b != null) {
-                            OutlinedButton(onClick = { viewModel.markUndated(iso2, setOf(a.id, b.id)) }) { Text(stringResource(R.string.map_both)) }
-                        }
+                val selected = undated.flatMap { it.participants }.toSet()
+                Text(stringResource(R.string.countries_undated_question))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOfNotNull(state.personA, state.personB).forEach { person ->
+                        val on = person.id in selected
+                        FilterChip(
+                            selected = on,
+                            onClick = { viewModel.setUndated(iso2, if (on) selected - person.id else selected + person.id, undated) },
+                            label = { Text(person.name) },
+                        )
                     }
-                    Text(stringResource(R.string.countries_undated_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text(stringResource(R.string.countries_undated_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

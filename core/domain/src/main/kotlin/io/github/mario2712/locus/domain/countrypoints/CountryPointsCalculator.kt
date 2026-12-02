@@ -22,6 +22,8 @@ data class CountryStats(
     /** Erster bekannter Besuch; [io.github.mario2712.locus.domain.model.UNKNOWN_DATE], wenn nur ohne Datum erfasst. */
     override val firstDate: LocalDate,
     val lastDate: LocalDate,
+    /** Erster Besuch mit bekanntem Datum (auch wenn zusätzlich ein Eintrag ohne Datum existiert). */
+    val firstKnownDate: LocalDate? = null,
 ) : io.github.mario2712.locus.domain.stats.CountryStatsLike {
     override val dateKnown: Boolean get() = firstDate != io.github.mario2712.locus.domain.model.UNKNOWN_DATE
 }
@@ -33,12 +35,15 @@ class CountryPoints internal constructor(
     val byPerson: Map<PersonId, Map<String, CountryStats>> =
         presences.groupBy { it.person }.mapValues { (_, list) ->
             list.groupBy { it.countryIso2 }.mapValues { (iso, ps) ->
-                // Bekannte Daten haben Vorrang; nur ohne Datum erfasste Länder behalten den Platzhalter.
-                val known = ps.filter { it.range.start != io.github.mario2712.locus.domain.model.UNKNOWN_DATE }.ifEmpty { ps }
+                // Ein Eintrag ohne Datum liegt vor dem Erfassungsbeginn und ist damit der Erstbesuch;
+                // der letzte Besuch kommt aus den bekannten Daten.
+                val unknown = io.github.mario2712.locus.domain.model.UNKNOWN_DATE
+                val known = ps.filter { it.range.start != unknown }
                 CountryStats(
                     countryIso2 = iso,
-                    firstDate = known.minOf { it.range.start },
-                    lastDate = known.maxOf { it.range.endInclusive },
+                    firstDate = if (known.size < ps.size) unknown else known.minOf { it.range.start },
+                    lastDate = known.maxOfOrNull { it.range.endInclusive } ?: unknown,
+                    firstKnownDate = known.minOfOrNull { it.range.start },
                 )
             }
         }

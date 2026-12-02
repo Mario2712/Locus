@@ -92,4 +92,25 @@ class CountryOverviewTest {
         val trips = io.github.mario2712.locus.domain.trips.Trips.derive(all, emptyList(), placesWithCountry, ME, null, d("2026-11-21"))
         assertTrue(trips.none { it.basePlaceIds.contains("place-jp") })
     }
+
+    @Test
+    fun `Eintrag ohne Datum ist der Erstbesuch, auch wenn spaetere datierte Besuche existieren`() {
+        val unknown = io.github.mario2712.locus.domain.model.UNKNOWN_DATE
+        val undated = Stay(
+            "u", "rom", StayTypeIds.VACATION, unknown, precision = io.github.mario2712.locus.domain.model.DatePrecision.UNKNOWN,
+            participants = setOf(ME),
+        )
+        val p = CountryPointsCalculator().calculate(
+            stays + undated, emptyList(), places, Defaults.stayTypes.associateBy { it.id }, Defaults.visitCategories.associateBy { it.id },
+        )
+        val it = p.byPerson.getValue(ME).getValue("IT")
+        assertEquals(unknown, it.firstDate)
+        assertEquals(false, it.dateKnown)
+        assertEquals(d("2015-05-01"), it.firstKnownDate)
+        assertEquals(d("2015-05-01"), it.lastDate)
+        val row = CountryOverview.build(p, ME, JOHANNA, emptyList()).rows.first { r -> r.country.iso2 == "IT" }
+        assertEquals(unknown, row.firstVisitA)
+        assertEquals(d("2015-05-01"), row.firstKnownA)
+        assertEquals(d("2016-05-01"), row.firstVisitB)
+    }
 }
