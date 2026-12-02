@@ -115,6 +115,8 @@ data class StatsUiState(
     val rediscovered: List<io.github.mario2712.locus.domain.stats.Rediscovered> = emptyList(),
     /** Nur bei „Gesamt“: Kennzahlen je Jahr, neuestes zuerst. */
     val perYear: List<Pair<Int, YearStatsData>> = emptyList(),
+    /** Alles vor dem Erfassungsbeginn (nur nachgetragene, unvollständige Einträge). */
+    val beforeDocumented: YearStatsData? = null,
     val years: List<Int> = emptyList(),
     val daysPerYear: Map<Int, Int> = emptyMap(),
     val activeMonths: Set<YearMonth> = emptySet(),
@@ -195,10 +197,8 @@ class StatsViewModel @Inject constructor(
         val stats = compute(from, to, allTime = p == StatsPeriod.All)
         // Nur berechnen, was der sichtbare Reiter zeigt (0 Überblick, 1 Besuche, 4 Rekorde, 5 Besonderes).
         val perYear = if (p == StatsPeriod.All && (visibleTab == 0 || visibleTab == 4)) {
-            // Ab Erfassungsbeginn jedes Jahr; davor nur Jahre mit (ungefähren) Einträgen statt langer Nullreihen.
-            val documented = editor.defaults.documentedSinceYear
-            val withEntries = years.toSet()
-            (today.year downTo from.year).filter { it >= documented || it in withEntries }
+            // Nur vollständig erfasste Jahre (ab Erfassungsbeginn); alles davor steht gesammelt in einer Zeile.
+            (today.year downTo maxOf(from.year, editor.defaults.documentedSinceYear))
                 .map { y -> y to compute(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31)) }
         } else {
             emptyList()
@@ -240,9 +240,28 @@ class StatsViewModel @Inject constructor(
             coverage = if (all && visibleTab == 0) lt.worldCoverage(countryStats) else null,
             loyal = if (all && visibleTab == 1) lt.loyalPlaces(subject, v, editor.placesById, editor.homebases) else emptyList(),
             rediscovered = if (all && visibleTab == 1) lt.rediscovered(subject, if (who == StatsPerson.TOGETHER) io.github.mario2712.locus.domain.timeline.Timeline.resolve(s, editor.homebases, today) else resolvedAll, v, editor.placesById, editor.homebases) else emptyList(),
-            perYear = perYear, years = years, daysPerYear = snap.daysPerYear, activeMonths = snap.activeMonths, stats = stats, editor = editor, workFilter = wf,
+            perYear = perYear, years = years,
+            beforeDocumented = beforeDocumented(perYear.isNotEmpty(), from, editor.defaults.documentedSince, countryStats, homeCountries, ::compute), daysPerYear = snap.daysPerYear, activeMonths = snap.activeMonths, stats = stats, editor = editor, workFilter = wf,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), StatsUiState(StatsPeriod.Year(today.year)))
+
+    /** Sammelzeile „vor Erfassungsbeginn“: datierte frühere Einträge plus Länder ohne Datum. */
+    private fun beforeDocumented(
+        show: Boolean,
+        from: LocalDate,
+        documentedSince: LocalDate,
+        countryStats: Collection<io.github.mario2712.locus.domain.countrypoints.CountryStats>,
+        homeCountries: Set<String>,
+        compute: (LocalDate, LocalDate, Boolean) -> YearStatsData,
+    ): YearStatsData? {
+        if (!show) return null
+        val undated = countryStats.filter { !it.dateKnown }.map { it.countryIso2 }
+        if (from >= documentedSince && undated.isEmpty()) return null
+        val base = compute(minOf(from, documentedSince.minusDays(1)), documentedSince.minusDays(1), false)
+        val countries = (base.countries + undated).distinct()
+        if (countries.isEmpty()) return null
+        return base.copy(countries = countries, newCountries = countries.filter { it !in homeCountries })
+    }
 
     fun select(value: StatsPeriod) {
         period.value = value
@@ -407,10 +426,17 @@ private fun OverviewTab(state: StatsUiState, stats: YearStatsData, onOpenDay: (L
                 var openYear by rememberSaveable { mutableStateOf<Int?>(null) }
                 YearRow(stringResource(R.string.stats_year), stringResource(R.string.stats_countries), stringResource(R.string.stats_new_short),
                     stringResource(R.string.stats_trips), stringResource(R.string.stats_nights_short), header = true)
-                state.perYear.forEach { (year, y) ->
+                val defaults = state.editor.defaults
+                val rows = state.perYear.map { (year, y) ->
+                    Triple(year, if (defaults.partialYearStart(year) != null) "$year*" else year.toString(), y)
+                } + listOfNotNull(state.beforeDocumented?.let {
+                    Triple(0, stringResource(R.string.countries_before_year, defaults.documentedSinceYear), it)
+                })
+                rows.forEach { (year, label, y) ->
+                    val before = year == 0
                     Column(Modifier.fillMaxWidth().clickable { openYear = if (openYear == year) null else year }) {
-                        YearRow(year.toString(), y.countries.size.toString(), y.newCountries.size.takeIf { it > 0 }?.let { "+$it" } ?: "–",
-                            y.trips.toString(), y.nightsAway.toString())
+                        YearRow(label, y.countries.size.toString(), y.newCountries.size.takeIf { it > 0 }?.let { "+$it" } ?: "–",
+                            if (before) "–" else y.trips.toString(), if (before) "–" else y.nightsAway.toString())
                         if (openYear == year && y.countries.isNotEmpty()) {
                             Text(
                                 y.countries.joinToString(" ") { iso -> (ReferenceData.country(iso)?.flag ?: iso) + if (iso in y.newCountries) "✱" else "" },
@@ -418,6 +444,14 @@ private fun OverviewTab(state: StatsUiState, stats: YearStatsData, onOpenDay: (L
                             )
                         }
                     }
+                }
+                defaults.partialYearStart(defaults.documentedSinceYear)?.let {
+                    Text(stringResource(R.string.stats_partial_year, Format.fullDate(it)), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (state.beforeDocumented != null) {
+                    Text(stringResource(R.string.stats_before_documented, defaults.documentedSinceYear), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(stringResource(R.string.stats_per_year_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

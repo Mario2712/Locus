@@ -323,6 +323,7 @@
     <string name="stats_vacation_short">Urlaub</string>
     <string name="stats_sick_short">Krank</string>
     <string name="stats_work_total_short">Σ</string>
+    <string name="stats_before_documented">„vor %1$d“: nur nachgetragene frühere Besuche, nicht vollständig erfasst.</string>
     <string name="stats_partial_year">* Teiljahr: erfasst ab %1$s</string>
     <string name="stats_ho_none">%1$s: kein Homeoffice</string>
     <string name="stats_ho_quarters">Homeoffice-Anteil im Verlauf</string>
