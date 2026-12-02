@@ -162,7 +162,7 @@ class StatsViewModel @Inject constructor(
             )
             else -> Triple(allStays, allVisits, me)
         }
-        val years = ((s.map { it.startDate.year } + v.map { it.date.year }) + today.year).distinct().sortedDescending()
+        val years = ((s.map { it.startDate.year } + v.map { it.date.year }) + today.year).filter { it > 1 }.distinct().sortedDescending()
         val (from, to) = when (p) {
             is StatsPeriod.Year -> LocalDate.of(p.year, 1, 1) to LocalDate.of(p.year, 12, 31)
             is StatsPeriod.Month -> p.month.atDay(1) to p.month.atEndOfMonth()
@@ -195,7 +195,11 @@ class StatsViewModel @Inject constructor(
         val stats = compute(from, to, allTime = p == StatsPeriod.All)
         // Nur berechnen, was der sichtbare Reiter zeigt (0 Überblick, 1 Besuche, 4 Rekorde, 5 Besonderes).
         val perYear = if (p == StatsPeriod.All && (visibleTab == 0 || visibleTab == 4)) {
-            (today.year downTo from.year).map { y -> y to compute(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31)) }
+            // Ab Erfassungsbeginn jedes Jahr; davor nur Jahre mit (ungefähren) Einträgen statt langer Nullreihen.
+            val documented = editor.defaults.documentedSinceYear
+            val withEntries = years.toSet()
+            (today.year downTo from.year).filter { it >= documented || it in withEntries }
+                .map { y -> y to compute(LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31)) }
         } else {
             emptyList()
         }
