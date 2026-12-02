@@ -30,6 +30,9 @@ data class CountryRow(
     /** Tage mit Station im Land (Person A). */
     val daysA: Int,
     val wished: Boolean,
+    /** Erster Besuch mit Datum (A), falls zusätzlich ein Eintrag ohne Datum den Erstbesuch stellt. */
+    val firstKnownA: LocalDate? = null,
+    val firstKnownB: LocalDate? = null,
 ) {
     val visitedByA: Boolean get() = status == CountryStatus.TOGETHER || status == CountryStatus.BOTH_SEPARATELY || status == CountryStatus.ONLY_A
     val visitedByB: Boolean get() = status == CountryStatus.TOGETHER || status == CountryStatus.BOTH_SEPARATELY || status == CountryStatus.ONLY_B
@@ -83,6 +86,8 @@ object CountryOverview {
                 lastVisit = listOfNotNull(statsA[country.iso2]?.lastDate, statsB[country.iso2]?.lastDate).maxOrNull(),
                 daysA = countryDaysA[country.iso2] ?: 0,
                 wished = country.iso2 in wished,
+                firstKnownA = statsA[country.iso2]?.firstKnownDate,
+                firstKnownB = statsB[country.iso2]?.firstKnownDate,
             )
         }
         val continents = Continent.entries.map { continent ->

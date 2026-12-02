@@ -115,8 +115,10 @@ class CountriesViewModel @Inject constructor(
         val trips = Trips.derive(s, v, editor.placesById, a.id, editor.homebases, today)
         val tripsByCountry = trips.flatMap { t -> t.countryIso2s.map { it to t } }.groupBy({ it.first }, { it.second })
 
+        // Nur Einträge direkt auf dem Land; Städte „ohne Datum“ werden in der Orts-Akte gepflegt.
         val undated = s.filter { it.precision == DatePrecision.UNKNOWN }.mapNotNull { stay ->
-            editor.placesById[stay.placeId]?.let { p -> ReferenceData.countableCountry(p.countryIso2)?.iso2?.let { it to stay } }
+            editor.placesById[stay.placeId]?.takeIf { it.kind == PlaceKind.COUNTRY }
+                ?.let { p -> ReferenceData.countableCountry(p.countryIso2)?.iso2?.let { it to stay } }
         }.groupBy({ it.first }, { it.second })
         CountriesUiState(overview, a, b, citiesByCountry, unassigned, tripsByCountry, undated, editor)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), CountriesUiState())
@@ -128,16 +130,25 @@ class CountriesViewModel @Inject constructor(
     }
 
     /** „Schon dort gewesen – Datum unbekannt“ für ein Land. */
-    fun markUndated(iso2: String, participants: Set<PersonId>) = viewModelScope.launch {
-        val country = ReferenceData.country(iso2) ?: return@launch
+    private suspend fun markUndated(iso2: String, participants: Set<PersonId>) {
+        val country = ReferenceData.country(iso2) ?: return
         val all = places.observeAll().first()
         val place = all.firstOrNull { it.kind == PlaceKind.COUNTRY && it.countryIso2 == iso2 }
             ?: Place(UUID.randomUUID().toString(), country.nameDe, PlaceKind.COUNTRY, iso2).also { places.upsert(it) }
         commands.markVisitedUndated(place.id, participants)
     }
 
-    fun removeUndated(stays: List<Stay>) = viewModelScope.launch {
-        stays.forEach { stayRepository.delete(it.id) }
+    /** Setzt, wer das Land „ohne Datum“ besucht hat; leere Menge entfernt den Eintrag. */
+    fun setUndated(iso2: String, participants: Set<PersonId>, existing: List<Stay>) = viewModelScope.launch {
+        val first = existing.firstOrNull()
+        when {
+            participants.isEmpty() -> existing.forEach { stayRepository.delete(it.id) }
+            first == null -> markUndated(iso2, participants)
+            else -> {
+                stayRepository.upsert(first.copy(participants = participants))
+                existing.drop(1).forEach { stayRepository.delete(it.id) }
+            }
+        }
     }
 
     val wishList: StateFlow<List<Wish>> = wishes.observeAll()

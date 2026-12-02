@@ -48,12 +48,18 @@ class PlacesViewModel @Inject constructor(
     clock: Clock,
     stays: StayRepository,
     visits: VisitRepository,
-    editorCatalog: EditorCatalog,
+    private val editorCatalog: EditorCatalog,
     private val cleanup: io.github.mario2712.locus.places.PlaceCleanup,
     timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
     private val safety: io.github.mario2712.locus.backup.SafetyBackups,
 ) : ViewModel() {
     private val today = LocalDate.now(clock)
+
+    /** Alle Orte für den „Neuer Ort“-Dialog (Suche, Karte, manuell). */
+    val allPlaces: StateFlow<List<Place>> = editorCatalog.data.map { it.places }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun createPlace(draft: io.github.mario2712.locus.ui.common.PlaceDraft): Place = editorCatalog.createPlace(draft)
 
     /** Orte, die nirgends vorkommen. */
     val unused: StateFlow<Set<String>> = cleanup.observeUnused()
