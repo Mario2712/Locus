@@ -127,14 +127,16 @@ object NominatimParser {
 }
 
 /**
- * Erst Photon, bei Fehler Nominatim. Lehnt Photon ab (HTTP-Fehler), wird es für [pauseMillis] übersprungen,
- * damit nicht jede Suche erst ins Leere läuft. Scheitern beide, gewinnt ein HTTP-Fehler (aussagekräftiger
- * als „keine Verbindung“).
+ * Erst Photon, bei Fehler Nominatim. Photon wird für [pauseMillis] übersprungen, wenn es ablehnt (HTTP-Fehler),
+ * ausfällt, während Nominatim antwortet (Zeitüberschreitung o. Ä.), oder auffallend langsam war
+ * (über [slowMillis]) – damit nicht jede Suche bzw. jedes Pin-Verschieben erst ins Leere läuft.
+ * Scheitern beide, gewinnt ein HTTP-Fehler (aussagekräftiger als „keine Verbindung“).
  */
 class FallbackPlaceSearch(
     private val primary: PlaceSearch,
     private val secondary: PlaceSearch,
     private val pauseMillis: Long = 10 * 60_000L,
+    private val slowMillis: Long = 3_000L,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : PlaceSearch {
     @Volatile private var primaryPausedUntil = 0L
@@ -147,8 +149,11 @@ class FallbackPlaceSearch(
     private suspend fun <T> run(call: suspend (PlaceSearch) -> T): T {
         var first: Exception? = null
         if (clock() >= primaryPausedUntil) {
+            val started = clock()
             try {
-                return call(primary)
+                val result = call(primary)
+                if (clock() - started > slowMillis) primaryPausedUntil = clock() + pauseMillis
+                return result
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 first = e
@@ -156,7 +161,10 @@ class FallbackPlaceSearch(
             }
         }
         return try {
-            call(secondary)
+            call(secondary).also {
+                // Nominatim erreichbar, Photon nicht: Photon ist das Problem, nicht die Verbindung.
+                if (first != null) primaryPausedUntil = clock() + pauseMillis
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             throw (e as? SearchHttpException) ?: (first as? SearchHttpException) ?: e
