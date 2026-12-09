@@ -35,8 +35,9 @@ class PhotonPlaceSearch(
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
+            // Kurz halten: ist Photon langsam, übernimmt Nominatim (siehe FallbackPlaceSearch).
+            connection.connectTimeout = 4_000
+            connection.readTimeout = 5_000
             connection.setRequestProperty("User-Agent", userAgent)
             connection.setRequestProperty("Accept", "application/json")
             val code = connection.responseCode

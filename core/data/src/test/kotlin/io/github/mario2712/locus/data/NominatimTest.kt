@@ -87,4 +87,31 @@ class NominatimTest {
         val e = assertThrows(SearchHttpException::class.java) { kotlinx.coroutines.runBlocking { search.search("x") } }
         assertEquals(403, e.code)
     }
+
+    @Test
+    fun `Photon Zeitueberschreitung - Nominatim springt ein, Photon wird uebersprungen`() = runTest {
+        var now = 0L
+        val photon = Fake(fail = java.net.SocketTimeoutException("timeout"))
+        val nominatim = Fake(result = hit)
+        val search = FallbackPlaceSearch(photon, nominatim, pauseMillis = 1_000, clock = { now })
+        assertEquals(hit, search.reverse(47.68, 13.09))
+        assertEquals(hit, search.reverse(47.68, 13.09))
+        assertEquals(1, photon.calls)
+    }
+
+    @Test
+    fun `Photon langsam - naechste Abfragen gehen direkt an Nominatim`() = runTest {
+        var now = 0L
+        val photon = object : PlaceSearch {
+            var calls = 0
+            override suspend fun search(query: String, nearLatitude: Double?, nearLongitude: Double?) = emptyList<PlaceCandidate>()
+            override suspend fun reverse(latitude: Double, longitude: Double): PlaceCandidate? { calls++; now += 5_000; return hit }
+        }
+        val nominatim = Fake(result = hit)
+        val search = FallbackPlaceSearch(photon, nominatim, pauseMillis = 60_000, slowMillis = 3_000, clock = { now })
+        search.reverse(47.68, 13.09)
+        search.reverse(47.68, 13.09)
+        assertEquals(1, photon.calls)
+        assertEquals(1, nominatim.calls)
+    }
 }
