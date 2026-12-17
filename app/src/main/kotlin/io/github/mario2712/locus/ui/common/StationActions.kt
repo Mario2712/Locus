@@ -203,7 +203,3 @@ class StationActions @Inject constructor(
         return overlap.conflicts(stay, others).firstOrNull()?.let { UiMessage.Conflict(it.date) } ?: UiMessage.Saved
     }
 }
-
-/** Aktuelle Uhrzeit (Minuten genau) für Live-Einträge am heutigen Tag, sonst `null`. */
-fun liveTimeFor(date: LocalDate, today: LocalDate): LocalTime? =
-    if (date == today) LocalTime.now().withSecond(0).withNano(0) else null
