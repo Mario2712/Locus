@@ -190,4 +190,18 @@ class TripsTest {
         val uz = Trips.derive(repo.all, emptyList(), withHotel, ME, home, d("2026-11-21")).first { it.start == d("2026-05-01") }
         assertEquals("Taschkent → Samarkand", Trips.defaultTitle(uz, withHotel))
     }
+
+    @Test
+    fun `Pendeltage mit Transit ueber den Bahnhof vor der Reise gehoeren nicht dazu`() = runTest {
+        // 4. und 5.10.: Bahnhof (Transit) → Büro; ab 6.10. Urlaub in Ljubljana
+        listOf("2023-10-04", "2023-10-05").forEachIndexed { i, day ->
+            repo.upsert(Stay("t$i", "szg", StayTypeIds.TRANSIT, d(day), participants = setOf(ME), sortIndex = 0))
+            repo.upsert(Stay("o$i", "salzburg", StayTypeIds.OFFICE, d(day), participants = setOf(ME), sortIndex = 1))
+        }
+        commands.journey(d("2023-10-06"), setOf(ME), listOf(JourneyLeg("ljubljana", setOf(TransportMode.TRAIN))), StayTypeIds.VACATION)
+        commands.returnHome(d("2023-10-08"), setOf(ME), home, setOf(TransportMode.TRAIN))
+        val trip = Trips.derive(repo.all, emptyList(), places, ME, home, d("2026-11-21")).single()
+        assertEquals(d("2023-10-06"), trip.start)
+        assertTrue(trip.stays.none { it.typeId == StayTypeIds.OFFICE })
+    }
 }
