@@ -90,12 +90,16 @@ object Trips {
         val exactTrips = groups.map { group ->
             val baseStart = group.first().startDate
             val end = group.maxOf { it.endDate }
-            // Transit-Stopps direkt davor (z. B. Abflughafen am Vortag) gehören zur Reise.
-            val transitBefore = exact.filter {
-                it.typeId == Defaults.StayTypeIds.TRANSIT && !it.startDate.isAfter(baseStart) &&
-                    !it.startDate.isBefore(baseStart.minusDays(2))
+            // Vortage gehören nur dazu, wenn die Anreise dort schon lief, d. h. der Tag mit einem Transit endet
+            // (z. B. Abflughafen am Vorabend, Nachtzug). Ein normaler Pendeltag über den Bahnhof endet im Büro
+            // oder zuhause und bleibt draußen.
+            var start = baseStart
+            for (back in 1L..2L) {
+                val day = baseStart.minusDays(back)
+                val last = exact.filter { it.startDate == day }.maxWithOrNull(Timeline.chronological) ?: break
+                if (last.typeId != Defaults.StayTypeIds.TRANSIT && last.typeId != Defaults.StayTypeIds.ON_THE_WAY) break
+                start = day
             }
-            val start = (transitBefore.map { it.startDate } + baseStart).min()
             val inRange = exact.filter { it.startDate <= end && it.endDate >= start && !homebases.isHome(it.placeId, it.startDate) }
             build(
                 group, start, end, DatePrecision.DAY,
