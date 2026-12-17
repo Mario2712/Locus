@@ -167,7 +167,6 @@ abstract class BaseDayViewModel(
 
     /** Letzte Änderung zurücknehmen. */
     fun undo() = viewModelScope.launch { if (actions.undo.undo()) send(UiMessage.Undone) }
-    private fun live() = liveTimeFor(date, today)
 
     /** Teilnehmer für neue Einträge: während einer Reise die Reisenden, sonst Alltags-Standard. */
     fun defaultParticipants(state: DayState, typeId: String? = null): Set<io.github.mario2712.locus.domain.model.PersonId> =
@@ -191,7 +190,7 @@ abstract class BaseDayViewModel(
     fun quickStation(combo: StayCombo, state: DayState) = viewModelScope.launch {
         sendUndoable { actions.addStation(
                 date, defaultParticipants(state, combo.stayTypeId), combo.stayTypeId, combo.placeId,
-                prefillTransport(combo.placeId), overnight = false, liveTime = live(),
+                prefillTransport(combo.placeId), overnight = false, liveTime = null,
             )
         }
     }
@@ -201,7 +200,7 @@ abstract class BaseDayViewModel(
         typeId = typeId,
         participants = defaultParticipants(state, typeId),
         overnight = state.editor.defaultOvernight(typeId),
-        startTime = live(),
+        startTime = null,
     )
 
     fun saveStation(draft: StayDraft) = viewModelScope.launch { sendUndoable(draft.startDate, draft.endDate) { actions.saveStation(draft) } }
@@ -228,13 +227,13 @@ abstract class BaseDayViewModel(
     fun deleteStation(id: String) = viewModelScope.launch { sendUndoable { actions.deleteStation(id) } }
 
     fun journey(draft: JourneyDraft) = viewModelScope.launch {
-        sendUndoable(extraTo = date.plusDays(JOURNEY_DAYS)) { actions.journey(date, draft.participants, draft.legs, draft.typeId, live()) }
+        sendUndoable(extraTo = date.plusDays(JOURNEY_DAYS)) { actions.journey(date, draft.participants, draft.legs, draft.typeId, null) }
     }
 
     fun returnHome(state: DayState, draft: io.github.mario2712.locus.ui.editor.ReturnDraft) = viewModelScope.launch {
         val arrival = date.plusDays(draft.homeDayOffset.toLong())
         val home = state.editor.homebaseAt(arrival) ?: state.editor.homebase ?: return@launch
-        sendUndoable(extraTo = date.plusDays(JOURNEY_DAYS)) { actions.returnJourney(date, defaultParticipants(state), draft.stops, home.id, draft.homeTransport, draft.homeDayOffset, live()) }
+        sendUndoable(extraTo = date.plusDays(JOURNEY_DAYS)) { actions.returnJourney(date, defaultParticipants(state), draft.stops, home.id, draft.homeTransport, draft.homeDayOffset, null) }
     }
 
     fun newVisitDraft(state: DayState, placeId: String? = null) =
@@ -243,7 +242,7 @@ abstract class BaseDayViewModel(
     fun renameTrip(trip: io.github.mario2712.locus.domain.trips.TripSummary, title: String) =
         viewModelScope.launch { send(actions.renameTrip(trip, title)) }
 
-    fun saveVisit(draft: VisitDraft) = viewModelScope.launch { sendUndoable(draft.date) { actions.saveVisit(draft, live()) } }
+    fun saveVisit(draft: VisitDraft) = viewModelScope.launch { sendUndoable(draft.date) { actions.saveVisit(draft, null) } }
     fun deleteVisit(id: String) = viewModelScope.launch { sendUndoable { actions.deleteVisit(id) } }
 
     suspend fun createPlace(draft: PlaceDraft): Place = editorCatalog.createPlace(draft)
