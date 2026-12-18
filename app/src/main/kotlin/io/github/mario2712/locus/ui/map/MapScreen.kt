@@ -257,18 +257,32 @@ private fun addLocusLayers(style: Style, c: MapColors, detail: Boolean) {
     style.addSource(GeoJsonSource("places", """{"type":"FeatureCollection","features":[]}"""))
     style.addSource(GeoJsonSource("pois", """{"type":"FeatureCollection","features":[]}"""))
     style.addSource(GeoJsonSource("earlier", """{"type":"FeatureCollection","features":[]}"""))
-    style.addLayer(
-        FillLayer("visited", "countries").withProperties(
-            PropertyFactory.fillColor(Color.Transparent.toArgb()),
-            PropertyFactory.fillOpacity(if (detail) 0.45f else 0.85f),
+    // Detailkarte: Länderfläche blendet beim Hineinzoomen aus und liegt unter Straßen und Beschriftungen,
+    // damit Stadtpläne lesbar bleiben; die Grenze bleibt als Linie sichtbar.
+    val fill = FillLayer("visited", "countries").withProperties(
+        PropertyFactory.fillColor(Color.Transparent.toArgb()),
+        PropertyFactory.fillOpacity(
+            if (detail) Expression.interpolate(
+                Expression.linear(), Expression.zoom(),
+                Expression.stop(3, 0.45f), Expression.stop(6, 0.3f), Expression.stop(9, 0.12f), Expression.stop(12, 0f),
+            ) else Expression.literal(0.85f),
         ),
     )
-    style.addLayer(
-        LineLayer("borders", "countries").withProperties(
-            PropertyFactory.lineColor(c.border),
-            PropertyFactory.lineWidth(0.5f),
+    val borders = LineLayer("borders", "countries").withProperties(
+        PropertyFactory.lineColor(c.border),
+        PropertyFactory.lineWidth(
+            if (detail) Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(3, 0.5f), Expression.stop(10, 1.5f))
+            else Expression.literal(0.5f),
         ),
     )
+    val below = if (detail) firstBaseLayerAbove(style) else null
+    if (below != null) {
+        style.addLayerBelow(fill, below)
+        style.addLayerBelow(borders, below)
+    } else {
+        style.addLayer(fill)
+        style.addLayer(borders)
+    }
     style.addLayer(
         LineLayer("routes-lines", "routes").withProperties(
             PropertyFactory.lineColor(c.route),
@@ -279,9 +293,9 @@ private fun addLocusLayers(style: Style, c: MapColors, detail: Boolean) {
     style.addLayer(
         CircleLayer("places-circles", "places").withProperties(
             PropertyFactory.circleColor(c.place),
-            PropertyFactory.circleRadius(Expression.get("r")),
-            PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()),
-            PropertyFactory.circleStrokeWidth(1f),
+            PropertyFactory.circleRadius(pointRadius(detail)),
+            PropertyFactory.circleStrokeColor(pointStroke(detail)),
+            PropertyFactory.circleStrokeWidth(if (detail) 1.5f else 1f),
         ),
     )
     // Früher besuchte Orte (nur ungefähr bekannt): hohle Kreise
@@ -297,11 +311,36 @@ private fun addLocusLayers(style: Style, c: MapColors, detail: Boolean) {
     style.addLayer(
         CircleLayer("pois-circles", "pois").withProperties(
             PropertyFactory.circleColor(c.location),
-            PropertyFactory.circleRadius(Expression.get("r")),
-            PropertyFactory.circleStrokeColor(0xFFFFFFFF.toInt()),
-            PropertyFactory.circleStrokeWidth(1f),
+            PropertyFactory.circleRadius(pointRadius(detail)),
+            PropertyFactory.circleStrokeColor(pointStroke(detail)),
+            PropertyFactory.circleStrokeWidth(if (detail) 1.5f else 1f),
         ).apply { minZoom = 7f },
     )
+}
+
+/**
+ * Punktgröße: in der Übersicht unverändert klein (keine Überlappung), erst auf Stadtebene – wo die Punkte
+ * ohnehin auseinanderliegen – größer und damit gut antippbar.
+ */
+private fun pointRadius(detail: Boolean): Expression =
+    if (!detail) Expression.get("r")
+    else Expression.interpolate(
+        Expression.linear(), Expression.zoom(),
+        Expression.stop(11, Expression.get("r")),
+        Expression.stop(15, Expression.product(Expression.get("r"), Expression.literal(1.6f))),
+    )
+
+/** Auf der hellen Detailkarte dunkler Rand statt weißem, damit sich Punkte vom Hintergrund abheben. */
+private fun pointStroke(detail: Boolean): Int = if (detail) 0xFF1F1F1F.toInt() else 0xFFFFFFFF.toInt()
+
+/** Erste Straßen- bzw. Beschriftungsebene der Detailkarte; die Länderfläche kommt darunter. */
+private fun firstBaseLayerAbove(style: Style): String? {
+    val layers = style.layers
+    val road = layers.firstOrNull { l ->
+        val id = l.id.lowercase()
+        l is LineLayer && listOf("road", "highway", "street", "transport", "bridge", "tunnel").any { it in id }
+    }
+    return (road ?: layers.firstOrNull { it is org.maplibre.android.style.layers.SymbolLayer })?.id
 }
 
 private fun updateLocusLayers(style: Style, state: MapUiState, c: MapColors) {
