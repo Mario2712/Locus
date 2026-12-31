@@ -133,8 +133,12 @@ class PlaceSearchController @Inject constructor(
 
     private suspend fun resolveCity(candidate: PlaceCandidate, cityName: String, all: List<Place>): Place {
         PlaceCandidates.findCity(cityName, candidate.countryIso2, all)?.let { return it }
-        // Bereits in Landesschrift angelegte Stadt (z. B. „София“) wiederverwenden statt doppelt anzulegen.
-        candidate.localCityName?.let { PlaceCandidates.findCity(it, candidate.countryIso2, all) }?.let { return it }
+        // Bereits in Landesschrift angelegte Stadt (z. B. „София“) wiederverwenden und dabei in unsere
+        // Schreibweise umbenennen, statt eine zweite „Sofia“ anzulegen.
+        candidate.localCityName?.let { PlaceCandidates.findCity(it, candidate.countryIso2, all) }?.let { existing ->
+            if (Scripts.isLatin(existing.name) || !Scripts.isLatin(cityName)) return existing
+            return existing.copy(name = cityName).also { places.upsert(it) }
+        }
         val online = runCatching { search.search(cityName, candidate.latitude, candidate.longitude) }.getOrNull()
             ?.firstOrNull { it.kind == PlaceKind.CITY && it.name.equals(cityName, true) && it.countryIso2.equals(candidate.countryIso2, true) }
         val city = online?.let { c ->
@@ -162,18 +166,54 @@ class PlaceSearchController @Inject constructor(
      * deutschen Namen ersetzt oder transliteriert. Der Originalname bleibt zum Wiedererkennen erhalten.
      */
     private suspend fun withCity(hit: PlaceCandidate): PlaceCandidate {
-        fun latinized(name: String) = if (Scripts.hasCyrillic(name)) Scripts.transliterate(name) else name
         if (hit.kind == PlaceKind.CITY) {
             if (Scripts.isLatin(hit.name)) return hit
-            val readable = latinized(hit.name)
+            val readable = readableCityName(hit.name, hit.latitude, hit.longitude, hit.countryIso2)
             return hit.copy(name = readable, cityName = readable, localCityName = hit.name)
         }
         val raw = hit.cityName
         if (raw != null && Scripts.isLatin(raw)) return hit
-        val looked = runCatching { search.cityAt(hit.latitude, hit.longitude) }.getOrNull()
-        val local = raw ?: looked ?: return hit
-        val readable = looked?.takeIf(Scripts::isLatin) ?: latinized(local)
+        // Ohne Stadt (z. B. Kloster auf dem Land): Gemeinde am Punkt nachschlagen.
+        val local = raw ?: runCatching { search.cityAt(hit.latitude, hit.longitude) }.getOrNull() ?: return hit
+        val readable = if (Scripts.isLatin(local)) local else readableCityName(local, hit.latitude, hit.longitude, hit.countryIso2)
         return hit.copy(cityName = readable, localCityName = local.takeIf { it != readable })
+    }
+
+    /**
+     * Lateinischer Name einer Stadt in Landesschrift: der deutsche Name aus OSM, falls vorhanden
+     * („София“ → „Sofia“), sonst transliteriert („Мралино“ → „Mralino“).
+     */
+    private suspend fun readableCityName(local: String, latitude: Double?, longitude: Double?, countryIso2: String): String {
+        val online = runCatching { search.search(local, latitude, longitude) }.getOrNull()?.firstOrNull { c ->
+            c.kind == PlaceKind.CITY && c.countryIso2.equals(countryIso2, true) && Scripts.isLatin(c.name) &&
+                (latitude == null || longitude == null || PlaceCandidates.distanceMeters(latitude, longitude, c.latitude, c.longitude) < 30_000)
+        }
+        return online?.name ?: if (Scripts.hasCyrillic(local)) Scripts.transliterate(local) else local
+    }
+
+    /** Städte mit Namen in nicht lateinischer Schrift (z. B. aus älteren Suchen). */
+    fun foreignScriptCities(all: List<Place>): List<Place> =
+        all.filter { it.kind == PlaceKind.CITY && !Scripts.isLatin(it.name) }
+
+    /** Benennt Städte in Landesschrift in die lateinische Schreibweise um; liefert die Anzahl. */
+    suspend fun normalizeCityNames(): Int {
+        val cities = foreignScriptCities(places.observeAll().first())
+        cities.forEach { city ->
+            val readable = readableCityName(city.name, city.latitude, city.longitude, city.countryIso2)
+            if (readable != city.name) places.upsert(city.copy(name = readable))
+        }
+        return cities.size
+    }
+
+    /** Stadt zu einer Örtlichkeit über ihre Position ermitteln (bei Bedarf angelegt); `null`, wenn keine gefunden. */
+    suspend fun cityFor(place: Place): Place? {
+        val lat = place.latitude ?: return null
+        val lon = place.longitude ?: return null
+        val found = search.reverse(lat, lon) ?: return null
+        // Liegt der Punkt selbst auf einem Ort (Dorf), ist das die Stadt.
+        val hit = withCity(if (found.kind == PlaceKind.CITY) found.copy(kind = PlaceKind.POI) else found)
+        val cityName = hit.cityName?.takeIf { !it.equals(place.name, true) } ?: return null
+        return resolveCity(hit.copy(countryIso2 = place.countryIso2), cityName, places.observeAll().first())
     }
 
     /** Land zum Punkt ohne Internet (Fallback, wenn die Rückwärtssuche nichts liefert). */

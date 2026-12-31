@@ -1,14 +1,9 @@
 package io.github.mario2712.locus.ui.editor
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,6 +31,8 @@ fun PlaceEditDialog(place: Place, cities: List<Place>, onDismiss: () -> Unit, on
     var draft by remember { mutableStateOf(place) }
     var pickCountry by remember { mutableStateOf(false) }
     var pickCity by remember { mutableStateOf(false) }
+    // Automatisch ermittelte Stadt kann neu sein und steht dann noch nicht in [cities].
+    var pickedCity by remember { mutableStateOf<Place?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.place_edit)) },
@@ -49,7 +46,7 @@ fun PlaceEditDialog(place: Place, cities: List<Place>, onDismiss: () -> Unit, on
                 }
                 if (draft.kind != PlaceKind.CITY) {
                     OutlinedButton(onClick = { pickCity = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(draft.parentPlaceId?.let { id -> cities.firstOrNull { it.id == id }?.let { stringResource(R.string.place_in_city, it.displayName) } }
+                        Text(draft.parentPlaceId?.let { id -> (cities.firstOrNull { it.id == id } ?: pickedCity?.takeIf { it.id == id })?.let { stringResource(R.string.place_in_city, it.displayName) } }
                             ?: stringResource(R.string.place_parent_optional))
                     }
                 }
@@ -73,17 +70,14 @@ fun PlaceEditDialog(place: Place, cities: List<Place>, onDismiss: () -> Unit, on
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
     if (pickCity) {
-        AlertDialog(
-            onDismissRequest = { pickCity = false },
-            title = { Text(stringResource(R.string.place_parent_optional)) },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(cities, key = { it.id }) { city ->
-                        Text(city.displayName, Modifier.fillMaxWidth().clickable { draft = draft.copy(parentPlaceId = city.id); pickCity = false }.padding(vertical = 10.dp))
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { draft = draft.copy(parentPlaceId = null); pickCity = false }) { Text(stringResource(R.string.action_none)) } },
+        CityPickerDialog(
+            cities = cities,
+            countryIso2 = draft.countryIso2,
+            latitude = draft.latitude,
+            longitude = draft.longitude,
+            autoFor = draft,
+            onDismiss = { pickCity = false },
+            onSelect = { city -> pickedCity = city; draft = draft.copy(parentPlaceId = city?.id); pickCity = false },
         )
     }
     if (pickCountry) {
