@@ -43,6 +43,10 @@ class NominatimPlaceSearch(
     override suspend fun reverse(latitude: Double, longitude: Double): PlaceCandidate? =
         NominatimParser.parseSingle(get("$baseUrl/reverse?format=jsonv2&addressdetails=1&accept-language=de&zoom=18&lat=${fmt(latitude)}&lon=${fmt(longitude)}"))
 
+    /** Gemeindeebene (zoom=10): liefert auch für Klöster, Gipfel usw. auf dem Land die zugehörige Gemeinde. */
+    override suspend fun cityAt(latitude: Double, longitude: Double): String? =
+        NominatimParser.parseCity(get("$baseUrl/reverse?format=jsonv2&addressdetails=1&accept-language=de&zoom=10&lat=${fmt(latitude)}&lon=${fmt(longitude)}"))
+
     private fun fmt(value: Double) = String.format(Locale.ROOT, "%.6f", value)
 
     private suspend fun get(url: String): String = mutex.withLock {
@@ -84,6 +88,15 @@ object NominatimParser {
     }
 
     fun parseSingle(json: String): PlaceCandidate? = runCatching { parse(JSONObject(json)) }.getOrNull()
+
+    /** Stadt/Gemeinde aus einer Rückwärtssuche auf Gemeindeebene. */
+    fun parseCity(json: String): String? = runCatching {
+        val obj = JSONObject(json)
+        if (obj.has("error")) return null
+        val address = obj.optJSONObject("address") ?: JSONObject()
+        address.str("city") ?: address.str("town") ?: address.str("village") ?: address.str("municipality")
+            ?: address.str("hamlet") ?: obj.str("name")?.takeIf { obj.str("addresstype") in cityTypes }
+    }.getOrNull()
 
     private fun parse(obj: JSONObject?): PlaceCandidate? {
         obj ?: return null
@@ -145,6 +158,18 @@ class FallbackPlaceSearch(
         run { it.search(query, nearLatitude, nearLongitude) }
 
     override suspend fun reverse(latitude: Double, longitude: Double) = run { it.reverse(latitude, longitude) }
+
+    /** Gemeinde zuerst bei Nominatim (liefert die Gemeinde zur Fläche, mit deutschem Namen), sonst Photon. */
+    override suspend fun cityAt(latitude: Double, longitude: Double): String? {
+        for (source in listOf(secondary, primary)) {
+            try {
+                source.cityAt(latitude, longitude)?.let { return it }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+        return null
+    }
 
     private suspend fun <T> run(call: suspend (PlaceSearch) -> T): T {
         var first: Exception? = null

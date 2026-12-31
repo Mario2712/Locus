@@ -32,6 +32,8 @@ data class PlaceCandidate(
     val district: String? = null,
     /** Entfernung zum aktuellen Standort, falls bekannt. */
     val distanceMeters: Double? = null,
+    /** Stadtname in Landesschrift (z. B. „София“), wenn [cityName] übersetzt oder transliteriert wurde. */
+    val localCityName: String? = null,
 ) {
     /** Zweite Zeile für Suchergebnisse, z. B. „Salzburg, Österreich“. */
     val subtitle: String
@@ -50,6 +52,9 @@ data class PlaceCandidate(
 interface PlaceSearch {
     suspend fun search(query: String, nearLatitude: Double? = null, nearLongitude: Double? = null): List<PlaceCandidate>
     suspend fun reverse(latitude: Double, longitude: Double): PlaceCandidate?
+
+    /** Stadt bzw. Gemeinde, in der ein Punkt liegt (möglichst deutscher Name); `null`, wenn unbekannt. */
+    suspend fun cityAt(latitude: Double, longitude: Double): String? = null
 }
 
 object PlaceCandidates {
@@ -154,7 +159,7 @@ object PlaceCandidates {
     /** Gespeicherte Stadt mit [cityName] im selben Land (für die Zuordnung von Lokalen, Museen …). */
     fun findCity(cityName: String, countryIso2: String, places: List<Place>): Place? =
         places.firstOrNull {
-            it.kind == PlaceKind.CITY && it.name.equals(cityName, ignoreCase = true) &&
+            it.kind == PlaceKind.CITY && (it.name.equals(cityName, ignoreCase = true) || it.alias?.equals(cityName, ignoreCase = true) == true) &&
                 it.countryIso2.equals(countryIso2, ignoreCase = true)
         }
 

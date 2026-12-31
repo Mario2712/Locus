@@ -5,6 +5,7 @@ import io.github.mario2712.locus.domain.model.Place
 import io.github.mario2712.locus.domain.model.PlaceKind
 import io.github.mario2712.locus.domain.places.PlaceCandidate
 import io.github.mario2712.locus.domain.places.PlaceCandidates
+import io.github.mario2712.locus.domain.places.Scripts
 import io.github.mario2712.locus.domain.places.PlaceSearch
 import io.github.mario2712.locus.domain.repository.PlaceRepository
 import kotlinx.coroutines.flow.first
@@ -95,7 +96,7 @@ class PlaceSearchController @Inject constructor(
     suspend fun nearby(): SearchResult<List<PlaceCandidate>> {
         val here = runCatching { location.current() }.getOrNull() ?: return SearchResult.NoLocation
         return try {
-            val hit = search.reverse(here.latitude, here.longitude) ?: return SearchResult.Ok(emptyList())
+            val hit = search.reverse(here.latitude, here.longitude)?.let { withCity(it) } ?: return SearchResult.Ok(emptyList())
             val city = hit.cityName?.takeIf { hit.kind != PlaceKind.CITY && it != hit.name }?.let { name ->
                 runCatching { search.search(name, here.latitude, here.longitude) }.getOrNull()
                     ?.firstOrNull { it.kind == PlaceKind.CITY && it.name.equals(name, ignoreCase = true) }
@@ -116,7 +117,8 @@ class PlaceSearchController @Inject constructor(
      * Lokale, Museen usw. werden mit ihrer Stadt verknüpft (Stadt wird bei Bedarf angelegt),
      * damit sie in der Orts-Akte der Stadt mitzählen.
      */
-    suspend fun import(candidate: PlaceCandidate): Place {
+    suspend fun import(found: PlaceCandidate): Place {
+        val candidate = withCity(found)
         val all = places.observeAll().first()
         val existing = PlaceCandidates.findExisting(candidate, all)
         var place = existing?.let { PlaceCandidates.enrich(it, candidate) } ?: PlaceCandidates.toPlace(candidate)
@@ -131,6 +133,8 @@ class PlaceSearchController @Inject constructor(
 
     private suspend fun resolveCity(candidate: PlaceCandidate, cityName: String, all: List<Place>): Place {
         PlaceCandidates.findCity(cityName, candidate.countryIso2, all)?.let { return it }
+        // Bereits in Landesschrift angelegte Stadt (z. B. „София“) wiederverwenden statt doppelt anzulegen.
+        candidate.localCityName?.let { PlaceCandidates.findCity(it, candidate.countryIso2, all) }?.let { return it }
         val online = runCatching { search.search(cityName, candidate.latitude, candidate.longitude) }.getOrNull()
             ?.firstOrNull { it.kind == PlaceKind.CITY && it.name.equals(cityName, true) && it.countryIso2.equals(candidate.countryIso2, true) }
         val city = online?.let { c ->
@@ -144,12 +148,32 @@ class PlaceSearchController @Inject constructor(
     suspend fun describe(latitude: Double, longitude: Double): SearchResult<PlaceCandidate?> = try {
         SearchResult.Ok(
             search.reverse(latitude, longitude)?.let {
-                it.copy(distanceMeters = PlaceCandidates.distanceMeters(latitude, longitude, it.latitude, it.longitude))
+                withCity(it).copy(distanceMeters = PlaceCandidates.distanceMeters(latitude, longitude, it.latitude, it.longitude))
             },
         )
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         failure(e)
+    }
+
+    /**
+     * Stadt zum Treffer ergänzen bzw. lesbar machen: Fehlt sie (z. B. Kloster oder Gipfel auf dem Land),
+     * wird die Gemeinde am Punkt nachgeschlagen; ein nicht lateinischer Name (z. B. „София“) wird durch den
+     * deutschen Namen ersetzt oder transliteriert. Der Originalname bleibt zum Wiedererkennen erhalten.
+     */
+    private suspend fun withCity(hit: PlaceCandidate): PlaceCandidate {
+        fun latinized(name: String) = if (Scripts.hasCyrillic(name)) Scripts.transliterate(name) else name
+        if (hit.kind == PlaceKind.CITY) {
+            if (Scripts.isLatin(hit.name)) return hit
+            val readable = latinized(hit.name)
+            return hit.copy(name = readable, cityName = readable, localCityName = hit.name)
+        }
+        val raw = hit.cityName
+        if (raw != null && Scripts.isLatin(raw)) return hit
+        val looked = runCatching { search.cityAt(hit.latitude, hit.longitude) }.getOrNull()
+        val local = raw ?: looked ?: return hit
+        val readable = looked?.takeIf(Scripts::isLatin) ?: latinized(local)
+        return hit.copy(cityName = readable, localCityName = local.takeIf { it != readable })
     }
 
     /** Land zum Punkt ohne Internet (Fallback, wenn die Rückwärtssuche nichts liefert). */
@@ -191,7 +215,13 @@ class PlaceSearchController @Inject constructor(
 
     /** Setzt bzw. korrigiert die Position eines Orts; fehlende Adresse/Region kommen aus der Rückwärtssuche. */
     suspend fun setPosition(place: Place, latitude: Double, longitude: Double, hit: PlaceCandidate?): Place {
+        // Örtlichkeit ohne Stadt: über die Position der passenden Stadt zuordnen.
+        val cityName = hit?.cityName
+        val parentId = place.parentPlaceId ?: if (place.kind != PlaceKind.CITY && cityName != null && !cityName.equals(place.name, true)) {
+            resolveCity(hit, cityName, places.observeAll().first()).id
+        } else null
         val updated = place.copy(
+            parentPlaceId = parentId,
             latitude = latitude,
             longitude = longitude,
             regionCode = place.regionCode ?: hit?.let { PlaceCandidates.regionCode(place.countryIso2, it.stateName) },
