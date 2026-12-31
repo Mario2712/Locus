@@ -90,6 +90,8 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
     var countryMenu by remember { mutableStateOf(false) }
     var showNew by remember { mutableStateOf(false) }
     val allPlaces by viewModel.allPlaces.collectAsStateWithLifecycle()
+    val foreignCities by viewModel.foreignScriptCities.collectAsStateWithLifecycle()
+    val normalizing by viewModel.normalizing.collectAsStateWithLifecycle()
     // Auf-/zugeklappte Gruppen (Schlüssel → offen), ebenfalls über die Detailansicht hinweg gemerkt.
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(mapOf<String, Boolean>()) }
 
@@ -126,6 +128,15 @@ fun PlacesScreen(onBack: () -> Unit, onOpenPlace: (String) -> Unit, viewModel: P
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         androidx.compose.material3.AssistChip(onClick = { showNew = true }, label = { Text(stringResource(R.string.places_new)) })
+                        if (foreignCities > 0 || normalizing) {
+                            androidx.compose.material3.AssistChip(
+                                onClick = { viewModel.normalizeCityNames() }, enabled = !normalizing,
+                                label = {
+                                    Text(if (normalizing) stringResource(R.string.places_normalize_running)
+                                    else stringResource(R.string.places_normalize_names, foreignCities))
+                                },
+                            )
+                        }
                         Box {
                             FilterChip(countryFilter != null, { countryMenu = true }, label = {
                                 Text(countryFilter?.let { iso -> ReferenceData.country(iso)?.let { "${it.flag} ${it.nameDe}" } }

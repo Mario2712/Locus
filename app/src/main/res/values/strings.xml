@@ -487,6 +487,11 @@
     <string name="place_kind_location">Örtlichkeit</string>
     <string name="place_name_location">Name (z. B. Gasthof, Gipfel, Museum)</string>
     <string name="place_parent_optional">Zugehörige Stadt (optional)</string>
+    <string name="city_auto">📍 Automatisch über Position ermitteln</string>
+    <string name="city_auto_running">Wird ermittelt …</string>
+    <string name="city_auto_none">Keine Stadt gefunden – bitte aus der Liste wählen.</string>
+    <string name="places_normalize_names">Stadtnamen vereinheitlichen (%1$d)</string>
+    <string name="places_normalize_running">Stadtnamen werden vereinheitlicht …</string>
     <string name="places_days">%1$d Tage</string>
     <string name="places_last">zuletzt %1$s</string>
     <string name="places_no_coordinates">ohne Koordinaten</string>

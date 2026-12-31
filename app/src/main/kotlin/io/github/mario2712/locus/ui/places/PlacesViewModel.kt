@@ -52,8 +52,21 @@ class PlacesViewModel @Inject constructor(
     private val cleanup: io.github.mario2712.locus.places.PlaceCleanup,
     timelineCache: io.github.mario2712.locus.ui.common.TimelineCache,
     private val safety: io.github.mario2712.locus.backup.SafetyBackups,
+    private val placeSearch: PlaceSearchController,
 ) : ViewModel() {
     private val today = LocalDate.now(clock)
+
+    /** Städte mit Namen in Landesschrift (z. B. „София“), die sich vereinheitlichen lassen. */
+    val foreignScriptCities: StateFlow<Int> = editorCatalog.data.map { placeSearch.foreignScriptCities(it.places).size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    private val _normalizing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val normalizing: StateFlow<Boolean> = _normalizing
+
+    fun normalizeCityNames() = viewModelScope.launch {
+        if (_normalizing.value) return@launch
+        _normalizing.value = true
+        try { placeSearch.normalizeCityNames() } finally { _normalizing.value = false }
+    }
 
     /** Alle Orte für den „Neuer Ort“-Dialog (Suche, Karte, manuell). */
     val allPlaces: StateFlow<List<Place>> = editorCatalog.data.map { it.places }

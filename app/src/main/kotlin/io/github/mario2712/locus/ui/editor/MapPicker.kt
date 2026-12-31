@@ -333,7 +333,6 @@ fun MapPlaceCreateDialog(
 ) {
     var parentId by remember { mutableStateOf<String?>(null) }
     var chooseCity by remember { mutableStateOf(false) }
-    val sameCountry = cities.filter { it.countryIso2.equals(hit.countryIso2, true) }
     val controller = LocalPlaceSearch.current
     val scope = rememberCoroutineScope()
     var kind by remember { mutableStateOf(if (initialKind == PlaceKind.CITY) PlaceKind.CITY else PlaceKind.POI) }
@@ -404,21 +403,14 @@ fun MapPlaceCreateDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
     if (chooseCity) {
-        AlertDialog(
-            onDismissRequest = { chooseCity = false },
-            title = { Text(stringResource(R.string.place_parent_optional)) },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    items(sameCountry.ifEmpty { cities }.size) { index ->
-                        val city = sameCountry.ifEmpty { cities }[index]
-                        Text(
-                            city.displayName,
-                            Modifier.fillMaxWidth().clickable { parentId = city.id; chooseCity = false }.padding(vertical = 10.dp),
-                        )
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { parentId = null; chooseCity = false }) { Text(stringResource(R.string.map_city_none)) } },
+        CityPickerDialog(
+            cities = cities,
+            countryIso2 = hit.countryIso2,
+            latitude = latitude,
+            longitude = longitude,
+            autoFor = null,
+            onDismiss = { chooseCity = false },
+            onSelect = { city -> parentId = city?.id; chooseCity = false },
         )
     }
 }
