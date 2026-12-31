@@ -80,7 +80,8 @@ private fun mapColors(dark: Boolean) = if (dark) {
     )
 }
 
-private const val DETAIL_STYLE = "https://tiles.openfreemap.org/styles/positron"
+/** Gleicher Kartenstil wie bei „Auf Karte wählen“ (mit Straßen, Gebäuden, POIs und Beschriftungen). */
+private const val DETAIL_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 
 private fun hex(color: Int) = String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF and color)
 
